@@ -166,7 +166,7 @@ executor to an explicit composition entry and moved
 harness now mounts `@deepseek-ai/dsh-tool-executor-native` and imports the
 fixture from the testkit. `0.2.2-alpha.2`, `0.2.1-rc.3` and `0.2.1-rc.2` remain
 in the matrix; `0.2.1-alpha.2` and `0.1.7-rc.2` are also covered by the
-scheduled matrix.
+matrix on every push.
 
 `0.2.2-rc.2` raised the harness's own `zod` from `4.4.3` to `4.6.6`, which this
 plugin does not follow. It keeps `dependencies.zod` on the `~4.4.3` line and

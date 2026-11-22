@@ -4,10 +4,9 @@ name: CI
 #   check      — typecheck (host + client + mirror check) and the
 #                unit/composition/real-persistence suites. Fast; every push
 #                and pull request.
-#   e2e-pinned — the hermetic two-instance A2A smoke against the pinned harness
-#                version. Every push and pull request.
-#   e2e-matrix — the same smoke against every harness version the peer ranges
-#                claim. Nightly and manual dispatch, so a release cannot ship
+#   e2e        — the hermetic two-instance A2A smoke against every harness
+#                version the peer ranges claim. Every push, every pull
+#                request, and manual dispatch, so a release cannot ship
 #                against an untested harness line.
 #
 # The sibling-harness layout is mandatory: the plugin's typecheck and tests
@@ -18,15 +17,12 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-  schedule:
-    # Nightly full matrix: catch harness drift before a release, not after.
-    - cron: '0 3 * * *'
 
 env:
   NODE_VERSION: '24'
   PNPM_VERSION: '11.28.5'
   HARNESS_REPO: deepseek-ai/deepseek-harness
-  # The harness version every push/PR is verified against. Keep this in sync
+  # The pinned version is the one `check` typechecks against. Keep it in sync
   # with a matrix entry below and with the compatibility record.
   PINNED_HARNESS: dsh-v0.2.2-rc.3
 
@@ -87,16 +83,8 @@ jobs:
         working-directory: dsh-a2a
         run: pnpm test
 
-  e2e-pinned:
-    name: e2e (pinned)
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
-    uses: ./.github/workflows/e2e.yml
-    with:
-      harness: dsh-v0.2.2-rc.3
-
-  e2e-matrix:
+  e2e:
     name: e2e (${{ matrix.harness }})
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     strategy:
       fail-fast: false
       matrix:

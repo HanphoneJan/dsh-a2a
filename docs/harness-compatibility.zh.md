@@ -149,7 +149,7 @@ tar tzf dsh-a2a-<version>.tgz | grep -E '^package/lib/(index|client)\.js$'
 `defineContentToolFixture` 移到 `@deepseek-ai/dsh-tool-testkit`；集成测试的 harness
 现在挂载 `@deepseek-ai/dsh-tool-executor-native`，fixture 从 testkit 导入。
 `0.2.2-alpha.2`、`0.2.1-rc.3` 与 `0.2.1-rc.2` 仍在矩阵中；`0.2.1-alpha.2` 与
-`0.1.7-rc.2` 由定时矩阵覆盖。
+`0.1.7-rc.2` 也由每次 push 的矩阵覆盖。
 
 `0.2.2-rc.2` 把 harness 自身的 `zod` 从 `4.4.3` 升到 `4.6.6`，本插件不跟随。它让
 `dependencies.zod` 留在 `~4.4.3` 线上，并把 schema 唯一一次进入宿主的地方——
