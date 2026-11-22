@@ -211,6 +211,23 @@ async function snapshot(base) {
   return response.json()
 }
 
+/**
+ * Poll the remote instance's task list until one task satisfies `test`.
+ * The remote records the task before it answers, but a single read races the
+ * dashboard view on a loaded runner; a bounded poll keeps the assertion about
+ * the round trip, not about scheduling.
+ */
+async function waitForTask(base, test, timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const { tasks = [] } = await snapshot(base)
+    const task = tasks.find(test)
+    if (task !== undefined) return { task, tasks }
+    if (Date.now() >= deadline) return { task: undefined, tasks }
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+}
+
 /** Send one inbound message and return the settled task plus visible result text. */
 async function sendMessage(base, endpointPath, text, options = {}) {
   const response = await fetch(new URL(endpointPath, base), {
@@ -341,7 +358,10 @@ async function main() {
   // lets the outbound reconnect register its tools before the first model
   // request. A task passed on the command line is spliced at mount time and
   // can predate those tools (the harness then announces them mid-session).
-  await new Promise((resolve) => setTimeout(resolve, 2500))
+  // The reconnect is a background registration (`loadAll`), so this is a
+  // bounded wait, not a guarantee; the remote task check below fails loud when
+  // the tool never reached the model.
+  await new Promise((resolve) => setTimeout(resolve, 5000))
   headless.child.stdin.write('Call the tool a2a__b__chat with prompt "Reply with exactly OK", then output the tool result verbatim.')
   headless.child.stdin.end()
   const exit = await new Promise((resolveExit) => {
@@ -351,9 +371,18 @@ async function main() {
   if (exit !== 0) fail(`headless outbound run exited ${exit}`, `${out}\n${err}`)
   if (!out.includes('OK')) fail(`headless outbound output did not contain OK`, out)
 
-  const remoteTask = (await snapshot(baseB)).tasks.find((task) => String(task.contextId).startsWith('a2a-out-'))
-  if (remoteTask === undefined) fail('remote instance recorded no outbound-context task')
-  if (remoteTask.state !== 'TASK_STATE_COMPLETED') fail(`remote task is ${remoteTask.state}`)
+  const remote = await waitForTask(baseB, (task) => String(task.contextId).startsWith('a2a-out-'))
+  const remoteTask = remote.task
+  if (remoteTask === undefined) {
+    const seen = remote.tasks.map((task) => `${String(task.contextId)} (${String(task.state)})`).join(', ')
+    fail(
+      'remote instance recorded no outbound-context task within 20s',
+      `tasks on the remote: ${seen === '' ? 'none' : seen}\n${out}\n${err}`,
+    )
+  }
+  if (remoteTask.state !== 'TASK_STATE_COMPLETED') {
+    fail(`remote task is ${String(remoteTask.state)}`, `${out}\n${err}`)
+  }
   if ((remoteTask.artifacts ?? []).some((artifact) => String(artifact.artifactId ?? '').startsWith('tool-call-'))) {
     fail('remote task leaked a tool-call artifact', JSON.stringify(remoteTask.artifacts))
   }
