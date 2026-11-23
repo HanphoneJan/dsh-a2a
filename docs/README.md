@@ -12,7 +12,7 @@ update-time: 2026-11-18
 Inbound servers publish DSH agents; outbound connections expose remote A2A
 skills as model tools.
 
-The manual describes plugin `0.5.5` on DeepSeek Harness `0.2.2-rc.3`.
+The manual describes plugin `0.5.5` on DeepSeek Harness `0.2.2-rc.5`.
 
 ## Read this first
 
@@ -36,8 +36,8 @@ The manual describes plugin `0.5.5` on DeepSeek Harness `0.2.2-rc.3`.
 ## Versions and source of truth
 
 - Plugin: `@hanphone/dsh-a2a` `0.5.5`
-- Verified against: DeepSeek Harness `0.2.2-rc.3`; the e2e matrix also covers
-  `0.2.2-rc.1`, `0.2.2-alpha.2`, `0.2.1-rc.3`, `0.2.1-rc.2`,
+- Verified against: DeepSeek Harness `0.2.2-rc.5`; the e2e matrix also covers
+  `0.2.2-rc.3`, `0.2.2-rc.1`, `0.2.2-alpha.2`, `0.2.1-rc.3`, `0.2.1-rc.2`,
   `0.2.1-alpha.2` and `0.1.7-rc.2`
 - Protocol: A2A `1.0.1` JSON-RPC binding; the declared protocol version is `1.0`
 

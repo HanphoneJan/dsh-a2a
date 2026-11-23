@@ -24,7 +24,7 @@ env:
   HARNESS_REPO: deepseek-ai/deepseek-harness
   # The pinned version is the one `check` typechecks against. Keep it in sync
   # with a matrix entry below and with the compatibility record.
-  PINNED_HARNESS: dsh-v0.2.2-rc.3
+  PINNED_HARNESS: dsh-v0.2.2-rc.5
 
 jobs:
   check:
@@ -89,6 +89,7 @@ jobs:
       fail-fast: false
       matrix:
         harness:
+          - dsh-v0.2.2-rc.5
           - dsh-v0.2.2-rc.3
           - dsh-v0.2.2-rc.1
           - dsh-v0.2.2-alpha.2

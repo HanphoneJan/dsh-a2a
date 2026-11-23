@@ -150,12 +150,16 @@ tar tzf dsh-a2a-<version>.tgz | grep -E '^package/lib/(index|client)\.js$'
 
 ## Current status
 
-`0.5.5` is verified against harness `0.2.2-rc.3`: `pnpm typecheck` (host +
+`0.5.5` is verified against harness `0.2.2-rc.5`: `pnpm typecheck` (host +
 client + mirror check) with zero errors, `pnpm test` (199/199),
 `pnpm test:integration` (6/6), `pnpm build` producing `lib/index.js` and
 `lib/client.js`, and `pnpm test:e2e` passing an inbound and outbound round trip
 against two real instances, including the optional trace extension's card
-declaration and header acknowledgement. `0.2.2-rc.1` through `0.2.2-rc.3`
+declaration and header acknowledgement. `0.2.2-rc.3` through `0.2.2-rc.5`
+changed no coupling surface: vendor versions, `plugin-compatibility.ts`, the
+`DshClientManifest`/`DshBundleManifest` contracts and the host `zod` (`4.6.6`)
+are identical, so `src/`, dependency ranges and build layout were unchanged and
+only this verification record moved. `0.2.2-rc.1` through `0.2.2-rc.5`
 vendor cordis `4.1.0` and schemastery `3.19.0`, so the cordis peer range
 admits `>=4.0.2 <4.2`, and their waterfall makes the continuation a thunk:
 `next()` takes no arguments, so an

@@ -137,11 +137,14 @@ tar tzf dsh-a2a-<version>.tgz | grep -E '^package/lib/(index|client)\.js$'
 
 ## 当前状态
 
-`0.5.5` 已对 harness `0.2.2-rc.3` 验证：`pnpm typecheck`（宿主 + 客户端 + 镜像
+`0.5.5` 已对 harness `0.2.2-rc.5` 验证：`pnpm typecheck`（宿主 + 客户端 + 镜像
 检查）零错误、`pnpm test`（199/199）、`pnpm test:integration`（6/6）、`pnpm build`
 产出 `lib/index.js` 与 `lib/client.js`、`pnpm test:e2e` 在两个真实实例间跑通入站与
-出站往返，并验证可选 trace 扩展的卡片宣告与 header 回显。`0.2.2-rc.1` 至
-`0.2.2-rc.3` vendor 了 cordis `4.1.0` 与 schemastery `3.19.0`，cordis peer 范围
+出站往返，并验证可选 trace 扩展的卡片宣告与 header 回显。`0.2.2-rc.3` 至
+`0.2.2-rc.5` 没有改动任何耦合面：vendor 版本、`plugin-compatibility.ts`、
+`DshClientManifest`/`DshBundleManifest` 契约与宿主 `zod`（`4.6.6`）均一致，因此
+`src/`、依赖范围与构建布局不变，只更新了这条验证记录。`0.2.2-rc.1` 至
+`0.2.2-rc.5` vendor 了 cordis `4.1.0` 与 schemastery `3.19.0`，cordis peer 范围
 因此放宽到 `>=4.0.2 <4.2`；它们的 waterfall 把续延改成无参 thunk：`next()` 不再
 接收参数，`a2a/inbound-task` 监听者通过就地修改 decision 传递改动，插件的末端回调
 改为闭包。

@@ -15,7 +15,7 @@ is in the [HTTP API reference](../reference/http-api.md).
 
 ## Before you start
 
-You need DeepSeek Harness `0.2.2-rc.3` (the verified version; other supported
+You need DeepSeek Harness `0.2.2-rc.5` (the verified version; other supported
 0.2.x releases remain in the compatibility matrix) and a running web app,
 normally at `http://127.0.0.1:3080/`. The base `web` profile mounts every service
 the plugin uses; for a custom composition see
