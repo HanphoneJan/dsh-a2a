@@ -22,6 +22,9 @@ storage domain, not in a config file.
   and error vocabularies.
 - **Durable tasks.** Tasks and context→session bindings survive restarts. Live
   sessions and SSE subscriptions do not.
+- **Named sessions.** Each inbound session is titled from its first prompt
+  (`<server name> · <snippet>`), so DSH's session list no longer shows unnamed
+  A2A tasks.
 - **Two executors.** `session` runs one turn on a per-context DSH session;
   `subagent` delegates to `ctx.subagents` when the agent loop and that service
   are mounted.

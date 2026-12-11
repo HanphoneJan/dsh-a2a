@@ -73,6 +73,8 @@ export interface InboundServerRecord {
   /** Agent preset id composing inbound sessions; absent falls back to the deployment default. */
   readonly preset?: string
   readonly authTokenEnv?: string
+  /** Fallback bearer token when the host has no credentials service (local domain storage). */
+  readonly authToken?: string
   readonly enabled: boolean
   /** Instance policy for the optional trace extension (global config is a hard gate). */
   readonly trace?: boolean

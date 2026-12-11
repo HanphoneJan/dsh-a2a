@@ -413,6 +413,10 @@ export function A2aSection(_props: SectionProps): ReactElement {
 
   const submitInbound = async (): Promise<void> => {
     if (!inName.trim() || busy) return
+    if (editingIn === null && inToken.trim() === '') {
+      setError('入站 server 必须设置 Bearer token：A2A 端点不再依赖 DSH 登录 cookie。')
+      return
+    }
     const base = {
       name: inName.trim(),
       description: inDesc.trim() || 'An A2A inbound server',
@@ -639,7 +643,7 @@ export function A2aSection(_props: SectionProps): ReactElement {
                 createElement('select', { className: 'dsh-a2a-select', value: inPreset, onChange: (e: { target: { value: string } }) => setInPreset(e.target.value) },
                   ...presets.map((p) => createElement('option', { value: p.id, key: p.id, title: p.description ?? p.id }, p.name ?? p.id)),
                 ),
-                createElement('input', { className: 'dsh-a2a-input', type: 'password', value: inToken, placeholder: editingIn !== null ? 'Bearer Token（留空不改，填写则更新）' : 'Bearer Token（可选）', onChange: (e: { target: { value: string } }) => setInToken(e.target.value) }),
+                createElement('input', { className: 'dsh-a2a-input', type: 'password', value: inToken, placeholder: editingIn !== null ? 'Bearer Token（留空不改，填写则更新）' : 'Bearer Token（必填）', onChange: (e: { target: { value: string } }) => setInToken(e.target.value) }),
                 createElement('label', { className: 'dsh-a2a-hint' },
                   createElement('input', { type: 'checkbox', checked: inTrace, onChange: (e: { target: { checked: boolean } }) => setInTrace(e.target.checked) }),
                   ' 允许 trace 扩展（工具名/脱敏摘要，默认关闭）',
@@ -656,7 +660,7 @@ export function A2aSection(_props: SectionProps): ReactElement {
               createElement('div', { className: 'dsh-a2a-form' },
                 createElement('input', { className: 'dsh-a2a-input', value: inDesc, placeholder: '描述', style: { flex: 1, minWidth: '220px' }, onChange: (e: { target: { value: string } }) => setInDesc(e.target.value) }),
               ),
-              createElement('div', { className: 'dsh-a2a-hint' }, '技能由所绑 preset 自动派生（一切皆插件）；Bearer Token 可留空（匿名）。'),
+              createElement('div', { className: 'dsh-a2a-hint' }, '技能由所绑 preset 自动派生（一切皆插件）；Bearer Token 必填，A2A 端点不再依赖 DSH 登录 cookie。'),
             ),
             createElement('div', { className: 'dsh-a2a-card' },
               h('内置测试控制台', undefined),

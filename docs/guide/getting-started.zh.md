@@ -45,8 +45,8 @@ pnpm dsh plugin --profile web add @hanphone/dsh-a2a
 
 ## 发布一个入站 server
 
-打开 **设置 → A2A 连接 → 入站 Servers**，填写创建表单（名称、版本、preset、可选
-Bearer Token、描述）并提交。实例会立即启用并发布：
+打开 **设置 → A2A 连接 → 入站 Servers**，填写创建表单（名称、版本、preset、**必填
+Bearer Token**、描述）并提交。实例会立即启用并发布：
 
 ```text
 http://127.0.0.1:3080/a2a/<id>
@@ -93,7 +93,7 @@ curl -sS http://127.0.0.1:3080/a2a/<id> \
 `Accept: text/event-stream` 与 `curl -N`；已创建的任务改用 `SubscribeToTask`。
 方法表与帧格式见[HTTP API：A2A 端点](../reference/http-api.zh.md#2-a2a-端点)。
 
-如果实例配置了 token，每次调用都要加：
+每次调用都要加（token 是必填的）：
 
 ```sh
 -H 'authorization: Bearer <token>'

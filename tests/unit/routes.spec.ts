@@ -20,7 +20,7 @@ const card: AgentCard = {
 }
 
 function fakeWebServer() {
-  const routes: Array<{ kind: 'exact' | 'prefix'; path: string; handler: (...args: unknown[]) => unknown }> = []
+  const routes: Array<{ kind: 'exact' | 'prefix'; path: string; auth?: 'anonymous' | 'required'; handler: (...args: unknown[]) => unknown }> = []
   return {
     routes,
     register(route: (typeof routes)[number]) {
@@ -69,6 +69,7 @@ describe('A2aRoutes', () => {
     })
     const routes = new A2aRoutes(webServer as never, server, '/a2a/card.json', 32)
     routes.enable()
+    expect(webServer.routes.map((entry) => entry.auth)).toEqual(['anonymous', 'anonymous'])
     const route = webServer.routes.find((entry) => entry.kind === 'prefix')!
     const result = invoke(route.handler, JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ListTasks', params: {}, padding: 'x'.repeat(100) }))
     await result.pending

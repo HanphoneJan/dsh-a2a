@@ -22,7 +22,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { buildCard } from '../server/card.ts'
 import { A2AServer } from '../server/a2a-server.ts'
 import { A2aRoutes } from '../server/routes.ts'
-import { ContextSessionPool, type AgentPresetsLike, type AgentRegistryLike, type AttachmentsLike, type CredentialsLike, type SkillsLike } from '../server/exec/agent-runtime.ts'
+import { ContextSessionPool, probeService, type AgentPresetsLike, type AgentRegistryLike, type AttachmentsLike, type CredentialsLike, type SkillsLike } from '../server/exec/agent-runtime.ts'
 import { createSessionExecutor } from '../server/exec/session.ts'
 import { createSubagentExecutor, type SubagentsLike } from '../server/exec/subagent.ts'
 import { ExecutorSet } from '../server/executor.ts'
@@ -97,6 +97,8 @@ export interface LiveInboundServer {
   readonly sessionPool?: ContextSessionPool
   readonly endpointPath: string
   readonly cardPath: string
+  /** Whether this instance has a bearer token; routes stay unpublished until true. */
+  readonly hasAuth: boolean
   /** Effective trace policy after the deployment gate. */
   readonly traceEnabled: boolean
   dispose(): void
@@ -196,6 +198,75 @@ export async function resolveAuthToken(
   return direct !== undefined && direct.length > 0 ? direct : undefined
 }
 
+/** Credentials first, then the record's local fallback token. */
+async function inboundToken(host: InboundManagerHost, record: InboundServerRecord): Promise<string | undefined> {
+  const stored = await resolveAuthToken(host.credentials, record.authTokenEnv)
+  return stored ?? record.authToken
+}
+
+/** A short, UTF-8-safe title for an inbound A2A session (first prompt, not the model). */
+export function inboundSessionTitle(serverName: string, firstPrompt: string): string {
+  const cleaned = String(firstPrompt ?? '')
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const words = cleaned.split(' ').filter(Boolean).slice(0, 8).join(' ')
+  const snippet = [...(words || 'A2A 任务')].slice(0, 48).join('').trim() || 'A2A 任务'
+  const prefix = String(serverName ?? '')
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const full = prefix ? `${prefix} · ${snippet}` : snippet
+  const truncate = (text: string, maxBytes: number): string => {
+    let out = ''
+    for (const char of text) {
+      if (Buffer.byteLength(out + char, 'utf8') > maxBytes) break
+      out += char
+    }
+    return out
+  }
+  // DSH's session-title default maxTitleBytes is 80; stay under it so the
+  // ellipsis is not cut off by the host's own UTF-8 truncation.
+  const limit = 80
+  if (Buffer.byteLength(full, 'utf8') <= limit) return full
+  return (truncate(full, limit - 3).trimEnd() + '…') || 'A2A 任务'
+}
+
+/**
+ * Give a freshly opened inbound session a durable title. Session-title's
+ * automatic fallback only accepts `source.kind === 'user'`; A2A messages use
+ * their own producer source kind, so without this explicit rename every
+ * inbound task shows up as an unnamed session in the DSH list.
+ */
+export function nameInboundSession(
+  host: Pick<InboundManagerHost, 'ctx' | 'logger'>,
+  record: Pick<InboundServerRecord, 'id' | 'name'>,
+  info: { readonly sessionId: string; readonly firstPrompt: string; readonly session?: unknown },
+): void {
+  const service = probeService(host.ctx, 'sessionTitle', 'rename') as
+    | {
+      rename(session: unknown, title: string): unknown
+      get?(session: unknown): { readonly source?: { readonly kind?: string } } | undefined
+    }
+    | undefined
+  if (service === undefined) return
+  let session = info.session
+  if (session === undefined) {
+    const sessions = probeService(host.ctx, 'sessions', 'get') as
+      | { get(id: string): unknown }
+      | undefined
+    session = sessions?.get(info.sessionId)
+  }
+  if (session === undefined) return
+  try {
+    // Never overwrite a title the user already set.
+    if (service.get?.(session)?.source?.kind === 'user') return
+    service.rename(session, inboundSessionTitle(record.name, info.firstPrompt))
+  } catch (error) {
+    host.logger.warn(`[a2a:${record.id}] session title rename failed: ${String(error)}`)
+  }
+}
+
 /** Assemble one live instance (skills and auth token already resolved). */
 function assemble(record: InboundServerRecord, skills: readonly AgentSkill[], authToken: string | undefined, host: InboundManagerHost): LiveInboundServer {
   const endpointPath = record.endpointPath
@@ -237,10 +308,13 @@ function assemble(record: InboundServerRecord, skills: readonly AgentSkill[], au
       // namespaces the binding by inbound instance. The write is memory-first
       // (write-chain visible); a durability failure must not fail the task
       // that just opened the session — log and continue.
-      onSessionOpened: (info) => tasks.setContextSession(info.contextId, info.sessionId)
-        .catch((err: unknown) => {
-          host.logger.error(`[a2a:${record.id}] context binding persist failed: ${String(err)}`)
-        }),
+      onSessionOpened: (info) => {
+        nameInboundSession(host, record, info)
+        return tasks.setContextSession(info.contextId, info.sessionId)
+          .catch((err: unknown) => {
+            host.logger.error(`[a2a:${record.id}] context binding persist failed: ${String(err)}`)
+          })
+      },
     })
     : undefined
   const sessionExecutor = sessionPool ? createSessionExecutor(sessionPool) : refuseExecutor('no agent loop mounted')
@@ -272,6 +346,7 @@ function assemble(record: InboundServerRecord, skills: readonly AgentSkill[], au
     store: tasks,
     executors,
     ...(authToken !== undefined ? { authToken } : {}),
+    requireAuth: true,
     cardPath,
     gate,
     traceEnabled,
@@ -314,6 +389,7 @@ function assemble(record: InboundServerRecord, skills: readonly AgentSkill[], au
     executors,
     endpointPath,
     cardPath,
+    hasAuth: authToken !== undefined,
     traceEnabled,
     dispose: () => {
       routes.dispose()
@@ -388,10 +464,11 @@ export class InboundServerManager {
     for (const record of this.store.list()) {
       try {
         const skills = await derivePresetSkills(this.host.agentPresets, this.host.skills, record.preset ?? this.host.defaultPresetId)
-        const token = await resolveAuthToken(this.host.credentials, record.authTokenEnv)
+        const token = await inboundToken(this.host, record)
         const live = assemble(record, skills, token, this.host)
         this.live.set(record.id, live)
-        if (record.enabled) live.routes.enable()
+        if (record.enabled && token !== undefined) live.routes.enable()
+        else if (record.enabled) this.host.logger.warn(`[a2a:${record.id}] bearer token missing; routes stay unpublished`)
       } catch (err) {
         this.host.logger.error(`[a2a:${record.id}] failed to assemble: ${String((err as Error).message)}`)
       }
@@ -424,12 +501,18 @@ export class InboundServerManager {
     }
     try {
       const skills = await derivePresetSkills(this.host.agentPresets, this.host.skills, preset)
-      const token = await resolveAuthToken(this.host.credentials, record.authTokenEnv)
+      const token = await inboundToken(this.host, record)
       const live = assemble(record, skills, token, this.host)
       await this.store.save(record)
       this.live.set(id, live)
-      if (record.enabled) live.routes.enable()
-      return { ok: true, message: `inbound server "${record.name}" created`, id }
+      if (record.enabled && token !== undefined) live.routes.enable()
+      return {
+        ok: true,
+        message: token === undefined
+          ? `inbound server "${record.name}" created; set a Bearer token to publish it`
+          : `inbound server "${record.name}" created`,
+        id,
+      }
     } catch (err) {
       return { ok: false, message: `failed to create inbound server: ${String((err as Error).message)}` }
     }
@@ -454,13 +537,13 @@ export class InboundServerManager {
     try {
       await this.store.save(next)
       const skills = await derivePresetSkills(this.host.agentPresets, this.host.skills, next.preset ?? this.host.defaultPresetId)
-      const token = await resolveAuthToken(this.host.credentials, next.authTokenEnv)
+      const token = await inboundToken(this.host, next)
       const replaced = assemble(next, skills, token, this.host)
       // Preserve the route registration state while swapping runtime halves.
       const wasEnabled = live.routes.active
       live.dispose()
       this.live.set(id, replaced)
-      if (wasEnabled || next.enabled) replaced.routes.enable()
+      if ((wasEnabled || next.enabled) && token !== undefined) replaced.routes.enable()
       return { ok: true, message: `inbound server ${id} updated` }
     } catch (err) {
       return { ok: false, message: `failed to update inbound server: ${String((err as Error).message)}` }
@@ -481,21 +564,30 @@ export class InboundServerManager {
     try {
       if (token === undefined || token.length === 0) {
         if (credentials !== undefined) await credentials.unset(envName)
-        const { authTokenEnv: _dropped, ...rest } = stored
+        const { authTokenEnv: _dropped, authToken: _fallback, ...rest } = stored
         await this.store.save(rest)
         const skills = await derivePresetSkills(this.host.agentPresets, this.host.skills, rest.preset ?? this.host.defaultPresetId)
         const replaced = assemble(rest, skills, undefined, this.host)
+        live.dispose()
+        this.live.set(id, replaced)
+        replaced.routes.disable()
+        return { ok: true, message: `inbound server ${id} auth cleared; routes unpublished until a token is set` }
+      }
+      if (credentials !== undefined) {
+        await credentials.set(envName, token)
+        const next: InboundServerRecord = { ...stored, authTokenEnv: envName }
+        await this.store.save(next)
+        const skills = await derivePresetSkills(this.host.agentPresets, this.host.skills, next.preset ?? this.host.defaultPresetId)
+        const replaced = assemble(next, skills, token, this.host)
         const wasEnabled = live.routes.active
         live.dispose()
         this.live.set(id, replaced)
-        if (wasEnabled || rest.enabled) replaced.routes.enable()
-        return { ok: true, message: `inbound server ${id} auth cleared` }
+        if (wasEnabled || next.enabled) replaced.routes.enable()
+        return { ok: true, message: `inbound server ${id} auth set (${envName})` }
       }
-      if (credentials === undefined) {
-        return { ok: false, message: 'credentials service not mounted; cannot store the token (set the env var externally instead)' }
-      }
-      await credentials.set(envName, token)
-      const next: InboundServerRecord = { ...stored, authTokenEnv: envName }
+      // No credentials service (minimal/local composition): keep the token in the
+      // local domain record so the forced-Bearer endpoint can still be published.
+      const next: InboundServerRecord = { ...stored, authTokenEnv: envName, authToken: token }
       await this.store.save(next)
       const skills = await derivePresetSkills(this.host.agentPresets, this.host.skills, next.preset ?? this.host.defaultPresetId)
       const replaced = assemble(next, skills, token, this.host)
@@ -513,8 +605,12 @@ export class InboundServerManager {
   setEnabled(id: string, enabled: boolean): OpResult {
     const live = this.live.get(id)
     if (live === undefined) return { ok: false, message: `inbound server ${id} not found` }
-    if (enabled) live.routes.enable()
-    else live.routes.disable()
+    if (enabled) {
+      if (!live.hasAuth) {
+        return { ok: false, message: `inbound server ${id} requires a Bearer token before it can be enabled` }
+      }
+      live.routes.enable()
+    } else live.routes.disable()
     const stored = this.store.get(id)
     if (stored !== undefined) {
       void this.store.save({ ...stored, enabled }).catch(() => {})

@@ -9,7 +9,7 @@ A2A agent 接入 DSH 变成模型工具。两个方向都是多实例，且完�
 ## 提供什么
 
 - **入站 server。** 每个实例有自己的端点（`/a2a/<id>`）、AgentCard、preset
-  绑定、鉴权 token 和启用开关。技能来自所绑 preset 技能目录中模型可调的条目，
+  绑定、**必填 Bearer token** 和启用开关。技能来自所绑 preset 技能目录中模型可调的条目，
   不需要手工填写技能表单。
 - **出站连接。** 每个连接有自己的远端卡片 URL、token、超时和可选 preset。
   每个启用的远端技能注册为模型工具 `a2a__<连接名>__<技能>`。
@@ -17,6 +17,8 @@ A2A agent 接入 DSH 变成模型工具。两个方向都是多实例，且完�
   `GetTask`、`ListTasks`、`CancelTask`、`SubscribeToTask`、
   `GetExtendedAgentCard`，包含 SSE 补发帧以及官方任务状态与错误码。
 - **持久任务。** 任务与上下文→会话绑定跨重启保留；活跃会话和 SSE 订阅不保留。
+- **会话有标题。** 每个入站会话在第一次打开时按「实例名 · 第一条 prompt」显式命名，
+  DSH 会话列表不再显示「未命名会话」。
 - **两种执行器。** `session` 在按上下文复用的 DSH 会话上跑一轮；`subagent`
   在挂载了 agent 循环与 `ctx.subagents` 时委托给子 agent。
 - **可治理、可观测。** 入站任务经过 `a2a/inbound-task` waterfall；面板展示对端、
@@ -45,7 +47,7 @@ dsh plugin --profile <name> add <path-to>/hanphone-dsh-a2a-<version>.tgz
 ## 快速开始
 
 1. 重启 DSH，打开 **设置 → A2A 连接**。
-2. 创建入站 server：填名称、选 preset，可选填 Bearer Token。端点与卡片即时生效。
+2. 创建入站 server：填名称、选 preset，**必须填 Bearer Token**。端点与卡片在 token 设好后发布。
 3. 添加出站连接：粘贴远端 AgentCard URL，点 **导入**，核对技能后点 **连接**。
 
 两个方向的完整步骤和 `curl` 示例见[快速开始](docs/guide/getting-started.zh.md)；

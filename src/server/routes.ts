@@ -14,6 +14,8 @@ export interface WebServerLike {
   register(route: {
     readonly kind: 'exact' | 'prefix'
     readonly path: string
+    /** A2A clients authenticate with the instance bearer token; the DSH web owner cookie is not part of the protocol. */
+    readonly auth?: 'anonymous' | 'required'
     handler(req: IncomingMessage, res: ServerResponse): void | Promise<void>
   }): () => void
 }
@@ -45,6 +47,7 @@ export class A2aRoutes {
       this.webServer.register({
         kind: 'exact',
         path: this.cardPath,
+        auth: 'anonymous',
         handler: (_req, res) => {
           res.writeHead(200, { 'content-type': 'application/json' })
           res.end(JSON.stringify(this.server.card))
@@ -55,6 +58,7 @@ export class A2aRoutes {
       this.webServer.register({
         kind: 'prefix',
         path: endpointPathOf(this.server),
+        auth: 'anonymous',
         handler: (req, res) => this.onRequest(req, res),
       }),
     )

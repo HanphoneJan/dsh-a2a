@@ -96,6 +96,8 @@ export interface AgentHandle {
 
 /** Structural slice of `ctx.agents` this runtime calls. */
 export interface AgentRegistryLike {
+  /** Already-live agent (e.g. resumed by the host UI on startup); adopt instead of re-opening. */
+  get?(sessionId: string): LiveAgent | undefined
   create(options: {
     readonly sessionId: string
     readonly meta?: { readonly cwd?: string; readonly agentPreset?: string }
@@ -155,7 +157,13 @@ export interface AgentRuntimeOptions {
   /** Stable namespace mixed into the derived session id (inbound server id). */
   readonly sessionNamespace?: string
   /** Once-per-context hook after the first prompt lands (cosmetic naming). */
-  readonly onSessionOpened?: (info: { readonly sessionId: string; readonly contextId: string; readonly firstPrompt: string }) => void | Promise<void>
+  readonly onSessionOpened?: (info: {
+    readonly sessionId: string
+    readonly contextId: string
+    readonly firstPrompt: string
+    /** The live DSH session (host-specific shape; used for explicit title rename). */
+    readonly session?: unknown
+  }) => void | Promise<void>
 }
 
 /** An error raised when a turn is canceled by its caller. */
@@ -217,6 +225,10 @@ export class ContextSessionPool {
 
   private async openHandleUncached(contextId: string): Promise<AgentHandle> {
     const sessionId = ContextSessionPool.sessionIdFor(contextId, this.opts.sessionNamespace)
+    // 宿主 UI 可能已经把会话恢复成 live agent：直接借用，别再 create/resume
+    // （否则会撞上 "already owned by an active write handle"）。
+    const live = this.agents.get?.(sessionId)
+    if (live !== undefined) return { agent: live, dispose: async () => {} }
     const agentOptions = this.opts.resolveAgentOptions?.()
     const withModel = agentOptions ? { agentOptions } : {}
     const presets = this.opts.agentPresets
@@ -241,7 +253,7 @@ export class ContextSessionPool {
     try {
       return await this.agents.create(createOptions)
     } catch (err) {
-      if (/already (has|owns)|persisted/i.test((err as Error).message)) {
+      if (/already (has|owns|exists)|persisted/i.test((err as Error).message)) {
         return await this.agents.resume({ resumeSessionId: sessionId, ...withModel, ...(setup ? { setup } : {}) })
       }
       throw err
@@ -457,7 +469,7 @@ export class ContextSessionPool {
       agent.send(userMessage, 'next-turn', true)
       if (justOpened) {
         try {
-          await this.opts.onSessionOpened?.({ sessionId, contextId, firstPrompt: promptText })
+          await this.opts.onSessionOpened?.({ sessionId, contextId, firstPrompt: promptText, session: agent.session })
         } catch {
           // Cosmetic naming must never fail the task.
         }
@@ -568,12 +580,23 @@ function toError(value: unknown): Error {
  * is absent or the method missing.
  */
 export function probeService(ctx: Context, name: string, method: string): unknown {
+  const usable = (svc: unknown): boolean =>
+    svc !== undefined && svc !== null && typeof (svc as Record<string, unknown>)[method] === 'function'
   try {
     const reflect = (ctx as unknown as { reflect?: { get(n: string, strict?: boolean): unknown } }).reflect
-    const svc = reflect?.get(name, true)
-    if (svc !== undefined && svc !== null && typeof (svc as Record<string, unknown>)[method] === 'function') return svc
+    const strict = reflect?.get(name, true)
+    if (usable(strict)) return strict
   } catch {
-    // reflection unavailable or resolution threw — treat as absent
+    // reflection unavailable or resolution threw — try the plain context accessor below
+  }
+  try {
+    // Optional host services (credentials, skills, attachments) are not in
+    // this plugin's inject list; strict reflection can miss them. The plain
+    // accessor still resolves an inherited/global service.
+    const plain = (ctx as unknown as { get?(n: string): unknown }).get?.(name)
+    if (usable(plain)) return plain
+  } catch {
+    // absent
   }
   return undefined
 }

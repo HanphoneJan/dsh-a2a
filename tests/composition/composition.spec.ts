@@ -149,7 +149,15 @@ function harness(config: ReturnType<typeof Config> = Config()) {
   const webServer = fakeWebServer()
   const tools = fakeTools()
   const commands = fakeCommands()
+  const credentials = {
+    resolve: vi.fn(async (name: string) => ({
+      value: name.endsWith('_A') ? 'token-a' : name.endsWith('_B') ? 'token-b' : 'test-token',
+    })),
+    set: vi.fn(async () => {}),
+    unset: vi.fn(async () => {}),
+  }
   ctx.provide('storageDomain', storageDomain)
+  ctx.provide('credentials', credentials as never)
   ctx.provide('webServer', webServer as never)
   ctx.provide('tools', tools as never)
   ctx.provide('commands', commands as never)
@@ -163,12 +171,25 @@ async function waitForFacade(ctx: Context): Promise<void> {
   })
 }
 
+/** Create an inbound and give it the bearer token required for routes to publish. */
+async function createInbound(ctx: Context, input: { name: string; description: string; version: string; endpointPath?: string; preset?: string; authTokenEnv?: string; trace?: boolean; enabled?: boolean }) {
+  const result = await ctx.a2a.createInboundServer(input)
+  if (result.ok && input.authTokenEnv === undefined) {
+    const view = (ctx.a2a.listInboundServers() as Array<{ id: string; name: string }>).find((v) => v.name === input.name)
+    if (view !== undefined) {
+      const auth = await ctx.a2a.setInboundAuth(view.id, 'test-token')
+      expect(auth.ok, auth.message).toBe(true)
+    }
+  }
+  return result
+}
+
 async function sendMessage(ctx: Context, webServer: ReturnType<typeof fakeWebServer>, endpoint: string, text: string, skill?: string, id = 1, messageId = 'm1') {
   const route = webServer.routes.find((r) => r.path === endpoint && r.kind === 'prefix')!
   const { response } = invoke(route, JSON.stringify({
     jsonrpc: '2.0', id, method: 'SendMessage',
     params: { message: { messageId, role: 'user', parts: [{ text }], ...(skill !== undefined ? { metadata: { skill } } : {}) } },
-  }), endpoint)
+  }), endpoint, { authorization: 'Bearer test-token' })
   await vi.waitFor(() => expect(response()).toBeDefined())
   return JSON.parse(response()!.body)
 }
@@ -179,7 +200,7 @@ function sendWithContext(route: { readonly kind: 'exact' | 'prefix'; readonly pa
   return invoke(route, JSON.stringify({
     jsonrpc: '2.0', id, method: 'SendMessage',
     params: { message: { messageId: `mc-${id}`, role: 'user', parts: [{ text }], contextId } },
-  }), route.path)
+  }), route.path, { authorization: 'Bearer test-token' })
 }
 
 /**
@@ -229,7 +250,7 @@ describe('plugin composition (multi-instance)', () => {
   it('creates inbound instances with independent endpoints and cards', async () => {
     const { ctx, webServer } = harness()
     await waitForFacade(ctx)
-    const created = await ctx.a2a.createInboundServer({ name: 'Main', description: 'main', version: '1.0.0' })
+    const created = await createInbound(ctx, { name: 'Main', description: 'main', version: '1.0.0' })
     expect(created.ok).toBe(true)
     const views = ctx.a2a.listInboundServers() as Array<{ id: string; endpointPath: string; cardPath: string; enabled: boolean; skills: Array<{ id: string; name: string }> }>
     expect(views).toHaveLength(1)
@@ -245,7 +266,7 @@ describe('plugin composition (multi-instance)', () => {
   it('rejects a SendMessage for a skill outside the declared list', async () => {
     const { ctx, webServer } = harness()
     await waitForFacade(ctx)
-    await ctx.a2a.createInboundServer({ name: 'Main', description: 'main', version: '1.0.0' })
+    await createInbound(ctx, { name: 'Main', description: 'main', version: '1.0.0' })
     const view = ctx.a2a.listInboundServers()[0] as { endpointPath: string }
     const body = await sendMessage(ctx, webServer, view.endpointPath, 'run rm -rf', 'coding')
     expect(body.error.code).toBe(-32602)
@@ -261,7 +282,7 @@ describe('plugin composition (multi-instance)', () => {
       }
       return next()
     })
-    await ctx.a2a.createInboundServer({ name: 'Main', description: 'main', version: '1.0.0' })
+    await createInbound(ctx, { name: 'Main', description: 'main', version: '1.0.0' })
     const view = ctx.a2a.listInboundServers()[0] as { endpointPath: string }
     const body = await sendMessage(ctx, webServer, view.endpointPath, 'please veto this')
     expect(body.error.message).toMatch(/vetoed by policy/)
@@ -270,7 +291,7 @@ describe('plugin composition (multi-instance)', () => {
   it('settles an accepted chat task and persists it in the domain store', async () => {
     const { ctx, webServer, storageDomain } = harness()
     await waitForFacade(ctx)
-    await ctx.a2a.createInboundServer({ name: 'Main', description: 'main', version: '1.0.0' })
+    await createInbound(ctx, { name: 'Main', description: 'main', version: '1.0.0' })
     const view = ctx.a2a.listInboundServers()[0] as { endpointPath: string }
     const body = await sendMessage(ctx, webServer, view.endpointPath, 'hello')
     const task = body.result.task
@@ -283,8 +304,8 @@ describe('plugin composition (multi-instance)', () => {
   it('isolates two inbound instances end to end (independent tasks)', async () => {
     const { ctx, webServer } = harness()
     await waitForFacade(ctx)
-    await ctx.a2a.createInboundServer({ name: 'First', description: 'a', version: '1.0.0' })
-    await ctx.a2a.createInboundServer({ name: 'Second', description: 'b', version: '1.0.0' })
+    await createInbound(ctx, { name: 'First', description: 'a', version: '1.0.0' })
+    await createInbound(ctx, { name: 'Second', description: 'b', version: '1.0.0' })
     const views = ctx.a2a.listInboundServers() as Array<{ endpointPath: string }>
     expect(views).toHaveLength(2)
     const body1 = await sendMessage(ctx, webServer, views[0]!.endpointPath, 'one', undefined, 1, 'ma')
@@ -296,7 +317,7 @@ describe('plugin composition (multi-instance)', () => {
   it('removes an inbound instance and unregisters its routes', async () => {
     const { ctx, webServer } = harness()
     await waitForFacade(ctx)
-    await ctx.a2a.createInboundServer({ name: 'Main', description: 'main', version: '1.0.0' })
+    await createInbound(ctx, { name: 'Main', description: 'main', version: '1.0.0' })
     const view = ctx.a2a.listInboundServers()[0] as { id: string }
     await ctx.a2a.removeInboundServer(view.id)
     expect(ctx.a2a.listInboundServers()).toEqual([])
@@ -347,10 +368,15 @@ describe('plugin composition (multi-instance)', () => {
     ctx.provide('tools', tools as never)
     ctx.provide('commands', commands as never)
     ctx.provide('agents', agents as never)
+    ctx.provide('credentials', {
+      resolve: async () => ({ value: 'test-token' }),
+      set: async () => {},
+      unset: async () => {},
+    } as never)
     apply(ctx, Config())
     await waitForFacade(ctx)
 
-    const created = await ctx.a2a.createInboundServer({ name: 'Main', description: 'main', version: '1.0.0', enabled: true })
+    const created = await createInbound(ctx, { name: 'Main', description: 'main', version: '1.0.0', enabled: true })
     expect(created.ok).toBe(true)
     const id = (ctx.a2a.listInboundServers() as Array<{ id: string }>)[0]!.id
     const route = webServer.routes.find((r) => r.path === `/a2a/${id}` && r.kind === 'prefix')!
@@ -407,10 +433,15 @@ describe('plugin composition (multi-instance)', () => {
     ctx.provide('tools', tools as never)
     ctx.provide('commands', commands as never)
     ctx.provide('agents', agents as never)
+    ctx.provide('credentials', {
+      resolve: async () => ({ value: 'test-token' }),
+      set: async () => {},
+      unset: async () => {},
+    } as never)
     apply(ctx, Config())
     await waitForFacade(ctx)
 
-    const created = await ctx.a2a.createInboundServer({ name: 'Main', description: 'main', version: '1.0.0', enabled: true })
+    const created = await createInbound(ctx, { name: 'Main', description: 'main', version: '1.0.0', enabled: true })
     expect(created.ok).toBe(true)
     const id = (ctx.a2a.listInboundServers() as Array<{ id: string }>)[0]!.id
     const route = webServer.routes.find((r) => r.path === `/a2a/${id}` && r.kind === 'prefix')!
@@ -468,8 +499,8 @@ describe('inbound authorization scope', () => {
     process.env['A2A_TEST_SCOPE_B'] = 'token-b'
     const { ctx, webServer } = harness()
     await waitForFacade(ctx)
-    await ctx.a2a.createInboundServer({ name: 'A', description: 'a', version: '1.0.0', authTokenEnv: 'A2A_TEST_SCOPE_A' })
-    await ctx.a2a.createInboundServer({ name: 'B', description: 'b', version: '1.0.0', authTokenEnv: 'A2A_TEST_SCOPE_B' })
+    await createInbound(ctx, { name: 'A', description: 'a', version: '1.0.0', authTokenEnv: 'A2A_TEST_SCOPE_A' })
+    await createInbound(ctx, { name: 'B', description: 'b', version: '1.0.0', authTokenEnv: 'A2A_TEST_SCOPE_B' })
     const views = ctx.a2a.listInboundServers() as Array<{ id: string; endpointPath: string }>
     const a = views[0]!
     const b = views[1]!

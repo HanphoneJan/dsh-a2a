@@ -56,6 +56,27 @@ describe('ContextSessionPool session lifecycle', () => {
     expect(agents.disposed).toEqual(['a2a-ctx-1'])
   })
 
+  it('adopts an already-live host session instead of create/resume', async () => {
+    const live: LiveAgent = {
+      session: { deriveMessages: () => [] },
+      send: vi.fn(),
+      whenIdle: vi.fn(async () => {}),
+      cancel: vi.fn(),
+    }
+    const get = vi.fn(() => live)
+    const create = vi.fn()
+    const resume = vi.fn()
+    const pool = new ContextSessionPool({ get, create, resume } as unknown as AgentRegistryLike, { cwd: '/tmp' })
+    const opened = await pool.agentFor('ctx-live')
+    expect(opened.agent).toBe(live)
+    expect(get).toHaveBeenCalledWith('a2a-ctx-live')
+    expect(create).not.toHaveBeenCalled()
+    expect(resume).not.toHaveBeenCalled()
+    // 借用不等于拥有：关闭这个 context 只放掉 A2A 的句柄，不 dispose 宿主 UI 的 agent。
+    expect(await pool.disposeContext('ctx-live')).toBe(true)
+    expect(live.cancel).not.toHaveBeenCalled()
+  })
+
   it('disposeContext is a no-op for an unknown context', async () => {
     const { pool } = poolWith()
     expect(await pool.disposeContext('ctx-missing')).toBe(false)
@@ -79,22 +100,21 @@ describe('ContextSessionPool session lifecycle', () => {
   })
 
   it('fires onSessionOpened exactly once per freshly opened context (binding hook)', async () => {
-    const opened: Array<{ sessionId: string; contextId: string; firstPrompt: string }> = []
+    const opened: Array<{ sessionId: string; contextId: string; firstPrompt: string; session?: unknown }> = []
     const { pool } = poolWith({ onSessionOpened: (info) => { opened.push(info) } })
     // First turn opens the session ⇒ fires once.
     await pool.runTurn('ctx-1', 'hello', new AbortController().signal)
     // Second turn reuses the live handle ⇒ no callback.
     await pool.runTurn('ctx-1', 'hello-again', new AbortController().signal)
-    expect(opened).toEqual([
-      { sessionId: 'a2a-ctx-1', contextId: 'ctx-1', firstPrompt: 'hello' },
-    ])
+    expect(opened).toHaveLength(1)
+    expect(opened[0]).toMatchObject({ sessionId: 'a2a-ctx-1', contextId: 'ctx-1', firstPrompt: 'hello' })
+    expect(opened[0]?.session).toBeDefined()
     // Reopened after close fires the hook again; same derived session id.
     await pool.disposeContext('ctx-1')
     await pool.runTurn('ctx-1', 'after-close', new AbortController().signal)
-    expect(opened).toEqual([
-      { sessionId: 'a2a-ctx-1', contextId: 'ctx-1', firstPrompt: 'hello' },
-      { sessionId: 'a2a-ctx-1', contextId: 'ctx-1', firstPrompt: 'after-close' },
-    ])
+    expect(opened).toHaveLength(2)
+    expect(opened[1]).toMatchObject({ sessionId: 'a2a-ctx-1', contextId: 'ctx-1', firstPrompt: 'after-close' })
+    expect(opened[1]?.session).toBeDefined()
   })
 })
 describe('ContextSessionPool concurrency and content', () => {

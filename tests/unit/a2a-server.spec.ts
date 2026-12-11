@@ -48,6 +48,7 @@ function makeServer(opts: Partial<A2AServerOptions> = {}): A2AServer {
     executors: opts.executors ?? fakeExecutorSet(exec),
     gate,
     ...(opts.authToken !== undefined ? { authToken: opts.authToken } : {}),
+    ...(opts.requireAuth !== undefined ? { requireAuth: opts.requireAuth } : {}),
     ...(opts.serverId !== undefined ? { serverId: opts.serverId } : {}),
     ...(opts.taskTimeoutMs !== undefined ? { taskTimeoutMs: opts.taskTimeoutMs } : {}),
     ...(opts.requestsPerMinute !== undefined ? { requestsPerMinute: opts.requestsPerMinute } : {}),
@@ -75,6 +76,13 @@ describe('A2AServer.handle', () => {
 
   it('rejects anonymous requests when auth is configured', async () => {
     const server = makeServer({ authToken: 'secret' })
+    const res = await server.handle({ method: 'POST', url: '/a2a' }, JSON.stringify(sendMessage))
+    expect(res.status).toBe(401)
+    expect(res.headers?.['WWW-Authenticate']).toBe('Bearer')
+  })
+
+  it('rejects every request when requireAuth is set but no token exists', async () => {
+    const server = makeServer({ requireAuth: true })
     const res = await server.handle({ method: 'POST', url: '/a2a' }, JSON.stringify(sendMessage))
     expect(res.status).toBe(401)
     expect(res.headers?.['WWW-Authenticate']).toBe('Bearer')

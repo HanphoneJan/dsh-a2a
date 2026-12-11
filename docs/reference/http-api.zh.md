@@ -233,13 +233,13 @@ curl -sS -X POST http://127.0.0.1:3080/a2a/api \
 
 ### 2.1 鉴权
 
-没有 token 时不需要 `Authorization` 头。配置 token 后，每个请求都要带：
+实例**必须**配置 token；每个请求都要带：
 
 ```http
 Authorization: Bearer <token>
 ```
 
-缺失或错误返回 `401` 与 `WWW-Authenticate: Bearer`。流式请求在写 `200` SSE 头
+缺失或错误返回 `401` 与 `WWW-Authenticate: Bearer`；DSH 的 browser-session cookie 不再参与 A2A 端点鉴权。流式请求在写 `200` SSE 头
 之前鉴权，所以 `401` 仍是干净的 HTTP 状态。
 
 token 在实例组装时解析；凭据模型见[运维指南](../guide/operations.zh.md#访问与安全)。

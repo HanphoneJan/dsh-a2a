@@ -56,6 +56,8 @@ export interface A2AServerOptions {
   readonly executors: ExecutorSet
   /** Present when inbound bearer auth is configured. */
   readonly authToken?: string
+  /** Live inbounds require a token; unit harnesses may leave this false to exercise the open path. */
+  readonly requireAuth?: boolean
   /**
    * This instance's id, stamped onto every task record it creates so views
    * can attribute a task (and its session) to the inbound instance it came
@@ -180,7 +182,7 @@ export class A2AServer {
   /** True when the request carries the configured bearer token. */
   authorized(req: ServerRequest): boolean {
     const token = this.opts.authToken
-    if (!token) return true
+    if (!token) return this.opts.requireAuth !== true
     const header = req.headers?.['authorization'] ?? ''
     const match = /^Bearer\s+(.+)$/i.exec(header.trim())
     if (match === null || match[1] === undefined) return false
