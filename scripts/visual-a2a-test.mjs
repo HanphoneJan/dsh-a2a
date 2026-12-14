@@ -35,6 +35,8 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const HARNESS = resolve(process.env.DSH_A2A_HARNESS_DIR ?? join(REPO, '..', 'deepseek-harness'))
 const PLUGIN_LIB = join(REPO, 'lib', 'index.js')
 const PKG_NAME = '@hanphone/dsh-a2a'
+const INBOUND_TOKEN = 'visual-inbound-token'
+const TOKEN_ENV = 'A2A_VISUAL_TOKEN'
 const KEEP = process.env.DSH_A2A_KEEP === '1'
 
 const children = new Set()
@@ -126,12 +128,23 @@ async function startMockLlm(label, port, args) {
   return service
 }
 
-async function startDshWeb(label, home, port, mockPort) {
+async function authenticateWeb(label, launchUrl) {
+  const response = await fetch(launchUrl, { redirect: 'manual' })
+  const setCookies = typeof response.headers.getSetCookie === 'function'
+    ? response.headers.getSetCookie()
+    : [response.headers.get('set-cookie')].filter((value) => value !== null)
+  const cookie = setCookies.map((value) => value.split(';', 1)[0]).filter(Boolean).join('; ')
+  if (cookie === '') throw new Error(`${label} web login set no cookie (HTTP ${response.status})`)
+  return { cookie, base: `${new URL(launchUrl).origin}/` }
+}
+
+async function startDshWeb(label, home, port, mockPort, extraEnv = {}) {
   const service = spawnService(`web-${label}`, 'pnpm', ['dsh', 'web', '--no-open', '--port', String(port)], {
-    env: { DSH_HOME: home, DEEPSEEK_BASE_URL: `http://127.0.0.1:${mockPort}/v1`, DEEPSEEK_API_KEY: 'mock-key' },
+    env: { DSH_HOME: home, DEEPSEEK_BASE_URL: `http://127.0.0.1:${mockPort}/v1`, DEEPSEEK_API_KEY: 'mock-key', ...extraEnv },
   })
   const url = await service.waitFor(`${label} web url`, (out) => /dsh web: (http:\/\/[^\s]+)/.exec(out)?.[1])
-  return { service, url }
+  const { cookie, base } = await authenticateWeb(label, url)
+  return { service, url, cookie, base }
 }
 
 async function writeHomeProfile(home, profile, bundles) {
@@ -146,10 +159,10 @@ async function writeHomeProfile(home, profile, bundles) {
   if (!existsSync(link)) await symlink(REPO, link, 'dir')
 }
 
-async function control(base, action) {
-  const response = await fetch(new URL('/a2a/api', base), {
+async function control(web, action) {
+  const response = await fetch(new URL('/a2a/api', web.base), {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', cookie: web.cookie },
     body: JSON.stringify(action),
   })
   const payload = await response.json().catch(() => ({}))
@@ -157,8 +170,8 @@ async function control(base, action) {
   return payload
 }
 
-async function snapshot(base) {
-  const response = await fetch(new URL('/a2a/api', base))
+async function snapshot(web) {
+  const response = await fetch(new URL('/a2a/api', web.base), { headers: { cookie: web.cookie } })
   if (!response.ok) throw new Error(`snapshot failed: HTTP ${response.status}`)
   return response.json()
 }
@@ -166,7 +179,7 @@ async function snapshot(base) {
 async function sendInbound(base, path, text) {
   const response = await fetch(new URL(path, base), {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${INBOUND_TOKEN}` },
     body: JSON.stringify({
       jsonrpc: '2.0',
       id: 'visual',
@@ -198,9 +211,6 @@ async function setup() {
   const mockA = await freePort()
   const portB = await freePort()
   const portA = await freePort()
-  const baseB = `http://127.0.0.1:${portB}/`
-  const baseA = `http://127.0.0.1:${portA}/`
-
   await startMockLlm('b', mockB, ['--sequence', 'success', '--success-text', 'OK', '--repeat-last'])
   await startMockLlm('a', mockA, [
     '--sequence', 'tool_call_success,success',
@@ -209,21 +219,25 @@ async function setup() {
     '--success-text', 'OK',
     '--repeat-last',
   ])
-  await startDshWeb('b', homeB, portB, mockB)
-  await startDshWeb('a', homeA, portA, mockA)
+  const webB = await startDshWeb('b', homeB, portB, mockB)
+  const webA = await startDshWeb('a', homeA, portA, mockA, { [TOKEN_ENV]: INBOUND_TOKEN })
+  const baseB = webB.base
+  const baseA = webA.base
   note(`instances up: A=${baseA} B=${baseB}`)
 
-  const createdInbound = await control(baseB, {
+  const createdInbound = await control(webB, {
     action: 'inbound.create', name: 'visual-b', description: 'visual inbound', version: '0.1.0', preset: 'standard', enabled: true,
   })
-  const inbound = (await snapshot(baseB)).inbounds[0]
-  meta.inboundId = createdInbound.id ?? inbound.id
+  const inboundId = createdInbound.id ?? (await snapshot(webB)).inbounds[0]?.id
+  await control(webB, { action: 'inbound.setAuth', id: inboundId, token: INBOUND_TOKEN })
+  const inbound = (await snapshot(webB)).inbounds[0]
+  meta.inboundId = inboundId
   meta.inboundPath = inbound.endpointPath
 
-  const connected = await control(baseA, {
-    action: 'outbound.create', name: 'b', agentCardUrl: new URL(inbound.cardPath, baseB).href, enabled: true,
+  const connected = await control(webA, {
+    action: 'outbound.create', name: 'b', agentCardUrl: new URL(inbound.cardPath, baseB).href, bearerTokenEnv: TOKEN_ENV, enabled: true,
   })
-  const outbound = (await snapshot(baseA)).outbounds.find((entry) => entry.name === 'b')
+  const outbound = (await snapshot(webA)).outbounds.find((entry) => entry.name === 'b')
   meta.outboundId = connected.id ?? outbound?.id ?? null
   note(`inbound ${meta.inboundId} on B; outbound ${meta.outboundId} on A (tools=${outbound?.toolCount ?? 0})`)
 
@@ -231,7 +245,7 @@ async function setup() {
   // never writes the a2a domain while A's web instance is live.
   const homeHeadless = join(root, 'a-headless')
   await cp(homeA, homeHeadless, { recursive: true })
-  return { baseA, baseB, homeHeadless, mockA }
+  return { webA, webB, baseA, baseB, homeHeadless, mockA }
 }
 
 function dashboardHtml() {
@@ -361,7 +375,7 @@ function dashboardHtml() {
 }
 
 async function main() {
-  const { baseA, baseB, homeHeadless, mockA } = await setup()
+  const { webA, webB, baseA, baseB, homeHeadless, mockA } = await setup()
 
   const server = createServer(async (req, res) => {
     try {
@@ -372,7 +386,7 @@ async function main() {
         return
       }
       if (req.method === 'GET' && url.pathname === '/api/state') {
-        const [a, b] = await Promise.all([snapshot(baseA).catch(() => ({})), snapshot(baseB).catch(() => ({}))])
+        const [a, b] = await Promise.all([snapshot(webA).catch(() => ({})), snapshot(webB).catch(() => ({}))])
         res.writeHead(200, { 'content-type': 'application/json' })
         res.end(JSON.stringify({ a, b, meta, log }))
         return
@@ -394,7 +408,7 @@ async function main() {
           'dsh', 'headless',
           'Call the tool a2a__b__chat with prompt "Reply with exactly OK", then output the tool result verbatim.',
         ], {
-          env: { DSH_HOME: homeHeadless, DEEPSEEK_BASE_URL: `http://127.0.0.1:${mockA}/v1`, DEEPSEEK_API_KEY: 'mock-key' },
+          env: { DSH_HOME: homeHeadless, DEEPSEEK_BASE_URL: `http://127.0.0.1:${mockA}/v1`, DEEPSEEK_API_KEY: 'mock-key', [TOKEN_ENV]: INBOUND_TOKEN },
         })
         const code = await new Promise((resolveExit) => headless.child.once('exit', resolveExit))
         const { out } = headless.output()

@@ -1,7 +1,7 @@
 ---
 name: Harness 兼容性
 description: 耦合面、迁移到另一个 DeepSeek Harness 版本的流程、当前状态与已知陷阱
-update-time: 2026-11-18
+update-time: 2026-12-15
 ---
 
 # Harness 兼容性
@@ -137,31 +137,35 @@ tar tzf dsh-a2a-<version>.tgz | grep -E '^package/lib/(index|client)\.js$'
 
 ## 当前状态
 
-`0.5.6` 已对 harness `0.2.2-rc.5` 验证：`pnpm typecheck`（宿主 + 客户端 + 镜像
-检查）零错误、`pnpm test`（199/199）、`pnpm test:integration`（6/6）、`pnpm build`
-产出 `lib/index.js` 与 `lib/client.js`、`pnpm test:e2e` 在两个真实实例间跑通入站与
-出站往返，并验证可选 trace 扩展的卡片宣告与 header 回显。`0.2.2-rc.3` 至
-`0.2.2-rc.5` 没有改动任何耦合面：vendor 版本、`plugin-compatibility.ts`、
-`DshClientManifest`/`DshBundleManifest` 契约与宿主 `zod`（`4.6.6`）均一致，因此
-`src/`、依赖范围与构建布局不变，只更新了这条验证记录。`0.2.2-rc.1` 至
-`0.2.2-rc.5` vendor 了 cordis `4.1.0` 与 schemastery `3.19.0`，cordis peer 范围
-因此放宽到 `>=4.0.2 <4.2`；它们的 waterfall 把续延改成无参 thunk：`next()` 不再
-接收参数，`a2a/inbound-task` 监听者通过就地修改 decision 传递改动，插件的末端回调
-改为闭包。
-`0.2.2-alpha.2` 把工具执行器改成显式的组合条目，并把
-`defineContentToolFixture` 移到 `@deepseek-ai/dsh-tool-testkit`；集成测试的 harness
-现在挂载 `@deepseek-ai/dsh-tool-executor-native`，fixture 从 testkit 导入。
-`0.2.2-alpha.2`、`0.2.1-rc.3` 与 `0.2.1-rc.2` 仍在矩阵中；`0.2.1-alpha.2` 与
-`0.1.7-rc.2` 也由每次 push 的矩阵覆盖。
+`0.5.7` 已对 harness `0.3.0-rc.2` 验证：`pnpm typecheck`（宿主 + 客户端 + 镜像
+检查）零错误、`pnpm test`（207/207）、`pnpm test:integration`（6/6）、`pnpm build`
+产出 `lib/index.js`、`lib/client.js` 与 `lib/types`、`pnpm test:e2e` 在两个真实实例间
+跑通入站与出站往返，并验证可选 trace 扩展的卡片宣告与 header 回显。e2e 矩阵同时覆盖
+`0.2.2-rc.5`、`0.2.2-rc.3`、`0.2.2-rc.1`、`0.2.2-alpha.2`、`0.2.1-rc.3`、
+`0.2.1-rc.2`、`0.2.1-alpha.2` 与 `0.1.7-rc.2`。
 
-`0.2.2-rc.2` 把 harness 自身的 `zod` 从 `4.4.3` 升到 `4.6.6`，本插件不跟随。它让
-`dependencies.zod` 留在 `~4.4.3` 线上，并把 schema 唯一一次进入宿主的地方——
-`src/server/store.ts` 里交给 `domainTable()` 的 `a2aDomainSpec`——按宿主签名
+`0.3.0-rc.2` vendor 了 cordis `4.2.0` 与 schemastery `3.20.0`，因此 cordis peer
+范围是 `>=4.0.2 <4.3`，DSH peer 范围是 `>=0.1.3 <0.4`。该版本改动了四处插件消费的
+接口面：
+
+- `@deepseek-ai/dsh-client-ui-slots` 包根入口现在是仅宿主的 JS 文件；客户端代码从
+  `@deepseek-ai/dsh-client-ui-slots/client` 导入 `PropsRuntime`。
+- `@deepseek-ai/dsh-tool-executor-native` 改名为
+  `@deepseek-ai/dsh-tool-registry-native`；集成测试的 harness 挂载新的注册表。
+- 会话服务拆分：集成 harness 从 `@deepseek-ai/dsh-session-store` 导入
+  `SessionStore`，并挂载 `@deepseek-ai/dsh-session-data-persisted` 的
+  `PersistedSessionDataService`。
+- 面板路由要求宿主 web 会话，入站端点要求 Bearer Token。e2e 先用打印的启动 token
+  URL 换取 cookie 完成登录，再设置入站 token；由于 headless profile 停用交互式凭据
+  存储，出站 token 通过启动环境变量引用配置。`probeService` 也增加了非严格 Cordis
+  解析回退，让异步初始化的可选服务（`credentials-local`）在启动过程中即可被找到。
+
+宿主自身的 `zod` 为 `4.6.6`，本插件不跟随。它让 `dependencies.zod` 留在 `~4.4.3`
+线上，并把 schema 唯一一次进入宿主的地方——`src/server/store.ts` 里交给
+`domainTable()` 的 `a2aDomainSpec`——按宿主签名
 （`Parameters<typeof domainTable<string, V>>[0]`）声明，而不是按自己那份 zod。
 宿主用 `parse` 校验记录，运行时契约与 patch 版本无关；真实持久化与 e2e 套件会在
-运行中的宿主上走这条路径。这样源码对矩阵里的每一代 harness 都能构建，而不是只对
-zod patch 号刚好一致的那一代。将来若要在边界上使用更新的 zod 类型特性，必须重新
-审视这处断言。
+运行中的宿主上走这条路径。
 
 ## 已知陷阱
 

@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { ContextSessionPool, type AgentRegistryLike, type LiveAgent } from '../../src/server/exec/agent-runtime.ts'
+import { ContextSessionPool, probeService, type AgentRegistryLike, type LiveAgent } from '../../src/server/exec/agent-runtime.ts'
 
 /** One captured inbound message handed to a fake agent. */
 interface SentMessage {
@@ -282,5 +282,20 @@ describe('ContextSessionPool visibility and trace', () => {
     expect(calls[0]?.argsPreview).toContain('[redacted]')
     expect(calls[1]).toMatchObject({ phase: 'end', tool: 'read_file', status: 'ok', durationMs: 250 })
     expect(JSON.stringify(calls)).not.toContain('secret file body')
+  })
+})
+
+describe('probeService', () => {
+  it('finds an optional service whose async init is still pending', () => {
+    const service = { resolve: vi.fn() }
+    const ctx = {
+      reflect: {
+        get: (name: string, strict = true) => {
+          expect(name).toBe('credentials')
+          return strict ? undefined : service
+        },
+      },
+    }
+    expect(probeService(ctx as never, 'credentials', 'resolve')).toBe(service)
   })
 })

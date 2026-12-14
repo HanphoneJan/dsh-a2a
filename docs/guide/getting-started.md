@@ -1,7 +1,7 @@
 ---
 name: Getting started
 description: Install the plugin, publish an inbound A2A server, call it, and connect a remote A2A agent as a model tool
-update-time: 2026-11-18
+update-time: 2026-12-15
 ---
 
 # Getting started
@@ -15,7 +15,7 @@ is in the [HTTP API reference](../reference/http-api.md).
 
 ## Before you start
 
-You need DeepSeek Harness `0.2.2-rc.5` (the verified version; other supported
+You need DeepSeek Harness `0.3.0-rc.2` (the verified version; other supported
 0.2.x releases remain in the compatibility matrix) and a running web app,
 normally at `http://127.0.0.1:3080/`. The base `web` profile mounts every service
 the plugin uses; for a custom composition see
@@ -44,13 +44,14 @@ Verify the plugin is mounted:
 ```
 
 The command returns a JSON snapshot with `inbounds` and `outbounds`. The same
-snapshot is at `GET http://127.0.0.1:3080/a2a/api`.
+snapshot is at `GET http://127.0.0.1:3080/a2a/api` (an authenticated DSH web
+session is required; see [HTTP API](../reference/http-api.md#1-dashboard-api)).
 
 ## Publish an inbound server
 
 Open **Settings → A2A 连接 → 入站 Servers**, fill the create form (name, version,
-preset, optional bearer token, description) and submit. The instance is enabled
-and publishes:
+preset, **required** bearer token, description) and submit. The instance is
+enabled and publishes once the token is set:
 
 ```text
 http://127.0.0.1:3080/a2a/<id>
@@ -76,6 +77,7 @@ Send a task:
 ```sh
 curl -sS http://127.0.0.1:3080/a2a/<id> \
   -H 'content-type: application/json' \
+  -H 'authorization: Bearer <token>' \
   -d '{
     "jsonrpc": "2.0",
     "id": "1",
@@ -101,7 +103,7 @@ To receive progress instead of waiting, send `SendStreamingMessage` with
 `SubscribeToTask`. The method table and frame vocabulary are in
 [HTTP API: A2A endpoints](../reference/http-api.md#2-a2a-endpoints).
 
-If the instance has a bearer token, add this header to every call:
+Every call needs the bearer token header:
 
 ```sh
 -H 'authorization: Bearer <token>'

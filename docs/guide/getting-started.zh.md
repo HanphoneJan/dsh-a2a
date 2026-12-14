@@ -1,7 +1,7 @@
 ---
 name: 快速开始
 description: 安装插件、发布一个入站 A2A server、调用它，并把远端 A2A agent 接入为模型工具
-update-time: 2026-11-18
+update-time: 2026-12-15
 ---
 
 # 快速开始
@@ -14,7 +14,7 @@ update-time: 2026-11-18
 
 ## 开始之前
 
-需要 DeepSeek Harness `0.2.2-rc.5`（已核对版本；其他受支持的 0.2.x 仍在兼容矩阵中）和运行中的 web 应用，
+需要 DeepSeek Harness `0.3.0-rc.2`（已核对版本；其他受支持的 0.2.x 仍在兼容矩阵中）和运行中的 web 应用，
 默认地址为 `http://127.0.0.1:3080/`。基础 `web` profile 已挂载插件用到的全部服务；
 自定义组合见[宿主服务](operations.zh.md#宿主服务)。
 
@@ -41,12 +41,13 @@ pnpm dsh plugin --profile web add @hanphone/dsh-a2a
 ```
 
 命令返回含 `inbounds` 与 `outbounds` 的 JSON 快照。同一份快照也在
-`GET http://127.0.0.1:3080/a2a/api`。
+`GET http://127.0.0.1:3080/a2a/api`（需要已登录的 DSH web 会话，见
+[HTTP API](../reference/http-api.zh.md#1-面板-api)）。
 
 ## 发布一个入站 server
 
 打开 **设置 → A2A 连接 → 入站 Servers**，填写创建表单（名称、版本、preset、**必填
-Bearer Token**、描述）并提交。实例会立即启用并发布：
+Bearer Token**、描述）并提交。实例启用，并在设置 token 后发布：
 
 ```text
 http://127.0.0.1:3080/a2a/<id>

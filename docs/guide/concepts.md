@@ -40,8 +40,8 @@ An inbound server instance is one published agent. It owns:
 - the card's **name**, description and version;
 - an **agent preset** that composes every DSH session behind the endpoint;
 - the **skills** derived from that preset;
-- an optional **bearer token**;
-- an **enabled** flag that registers or unregisters its routes.
+- a **required bearer token**;
+- an **enabled** flag that registers or unregisters its routes once a token is set.
 
 Instances are created, edited, enabled, disabled and deleted from the panel or
 the `/a2a` command, and are persisted. A restart reassembles them and

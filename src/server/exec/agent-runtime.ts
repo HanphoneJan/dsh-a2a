@@ -586,6 +586,11 @@ export function probeService(ctx: Context, name: string, method: string): unknow
     const reflect = (ctx as unknown as { reflect?: { get(n: string, strict?: boolean): unknown } }).reflect
     const strict = reflect?.get(name, true)
     if (usable(strict)) return strict
+    // A provider whose async Service.init is still loading (credentials-local
+    // watches its file) is already constructed and provided but not yet ACTIVE;
+    // strict lookups hide it, non-strict resolution still returns the instance.
+    const pending = reflect?.get(name, false)
+    if (usable(pending)) return pending
   } catch {
     // reflection unavailable or resolution threw — try the plain context accessor below
   }

@@ -49,16 +49,17 @@ chips and the live card URL. Actions:
 
 | Action | Effect |
 |---|---|
-| **Enable / Disable** | Registers or unregisters the card and endpoint routes; the record and session pool stay |
+| **Enable / Disable** | Registers or unregisters the card and endpoint routes; enabling requires a stored token, and the record and session pool stay |
 | **Card** | Opens the current AgentCard JSON |
 | **Test** | Sends a message through the built-in console (same gate and task lifecycle, no HTTP auth) |
 | **Edit** | Changes name, description, version, preset or token; re-derives skills and swaps the live instance |
 | **Delete** | Disposes the live instance and removes the persisted record |
-| **Clear auth** | Appears on an authenticated instance; removes the stored token and rebuilds it anonymously |
+| **Clear auth** | Appears on an authenticated instance; removes the stored token and unpublishes its routes until a token is set again |
 
-The create/edit form has name, version, preset, bearer token and description.
-Skills are shown after creation; you do not type them. The preset picker lists
-the real roster and preselects the deployment default.
+The create/edit form has name, version, preset, **required** bearer token and
+description. Skills are shown after creation; you do not type them. The preset
+picker lists the real roster and preselects the deployment default. A new
+instance stays unpublished until its bearer token is set.
 
 The test console selects an instance, a skill, an optional `contextId` and a
 message, then shows the resulting task JSON.
@@ -269,23 +270,29 @@ Operational notes:
 
 ## Access and security
 
-- **The dashboard API is loopback-only by construction.** `/a2a/api` accepts
-  only `127.0.0.1`, `::1` or `::ffff:127.0.0.1`; any other peer gets `403`.
-  Putting the web app behind a reverse proxy does not make it remotely callable.
+- **The dashboard API requires both a loopback peer and the DSH web session.**
+  `/a2a/api` accepts only `127.0.0.1`, `::1` or `::ffff:127.0.0.1`; any other
+  peer gets `403`. On DSH 0.3.0 and later the host also authenticates the
+  route, so an unauthenticated loopback client gets `401`; scripts sign in with
+  the token URL printed by `dsh web` and send the resulting cookie. Putting the
+  web app behind a reverse proxy does not make it remotely callable.
 - **A2A endpoints ride the same web server as the GUI.** If you expose that
   server to a network, configure a bearer token on every inbound instance and
   terminate TLS at the proxy. The plugin adds no TLS; request, body and
   concurrency limits are process-local, not a distributed quota.
 - **Tokens are credential references.** The panel writes each token through
   `ctx.credentials.set` under `A2A_INBOUND_<ID>` or `A2A_OUTBOUND_<ID>`
-  (uppercased, non-alphanumerics replaced by `_`). The record keeps only the
+  (uppercased, non-alphanumerics replaced with `_`). The record keeps only the
   name; the card stores only the scheme, and the panel never echoes the value
   back. Resolution runs when an instance is assembled (add, update, boot and
   `setAuth`), reading the credentials service first and the process environment
-  second.
-- **Inbound auth.** With a token configured, every request needs
-  `Authorization: Bearer <token>`, otherwise `401` with `WWW-Authenticate:
-  Bearer`. Streaming requests are authorized before the `200` SSE headers.
+  second. Headless profiles disable the interactive credentials store, so
+  headless runs resolve the variable from the launch environment; create the
+  outbound connection with `bearerTokenEnv` naming that variable.
+- **Inbound auth.** Every request needs `Authorization: Bearer <token>`,
+  otherwise `401` with `WWW-Authenticate: Bearer`. An inbound instance without
+  a token stays unpublished. Streaming requests are authorized before the
+  `200` SSE headers.
 - Use a distinct token per inbound instance so one leak does not grant access to
   every published agent. Changing a token in the panel rebuilds that instance
   immediately; an externally exported variable is read the next time the

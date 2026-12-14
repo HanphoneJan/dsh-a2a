@@ -191,5 +191,6 @@ GUI、`/a2a` 命令与 `ctx.a2a` 消费方都调用同一个 facade 实现，所
 
 ## 信任边界
 
-面板控制面仅回环；协议端点使用每实例 Bearer Token，token 保存在凭据层。完整访问
+面板控制面同时要求回环与已登录的 DSH web 会话；协议端点使用必填的每实例 Bearer
+Token，token 保存在凭据层。完整访问
 模型见[运维指南：访问与安全](guide/operations.zh.md#访问与安全)。

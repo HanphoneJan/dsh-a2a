@@ -219,6 +219,7 @@ answer for six hours.
 
 ## Trust boundaries
 
-The control panel is reachable only from loopback; protocol endpoints carry an
-optional per-instance bearer token whose value stays in the credentials layer.
+The control panel requires loopback plus the authenticated DSH web session;
+protocol endpoints carry a required per-instance bearer token whose value stays
+in the credentials layer.
 See [Operations: access and security](guide/operations.md#access-and-security).

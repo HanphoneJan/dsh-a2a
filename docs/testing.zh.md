@@ -85,7 +85,7 @@ pnpm test:all         # typecheck + test + build + test:e2e
 ## CI
 
 `.github/workflows/ci.yml` 在每次 push 与 pull request 跑 `check`（类型检查、单元、
-组合、真实持久化测试）与 e2e 矩阵，覆盖支持的 harness 版本（`0.2.2-rc.5`、
+组合、真实持久化测试）与 e2e 矩阵，覆盖支持的 harness 版本（`0.3.0-rc.2`、`0.2.2-rc.5`、
 `0.2.2-rc.3`、`0.2.2-rc.1`、`0.2.2-alpha.2`、`0.2.1-rc.3`、`0.2.1-rc.2`、`0.2.1-alpha.2`、
 `0.1.7-rc.2`）；手动触发会重跑同一矩阵。
 

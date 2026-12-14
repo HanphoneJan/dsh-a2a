@@ -1,7 +1,7 @@
 ---
 name: Harness compatibility
 description: Coupling surfaces, the procedure for moving to another DeepSeek Harness release, current status and known traps
-update-time: 2026-11-18
+update-time: 2026-12-15
 ---
 
 # Harness compatibility
@@ -150,39 +150,44 @@ tar tzf dsh-a2a-<version>.tgz | grep -E '^package/lib/(index|client)\.js$'
 
 ## Current status
 
-`0.5.6` is verified against harness `0.2.2-rc.5`: `pnpm typecheck` (host +
-client + mirror check) with zero errors, `pnpm test` (199/199),
-`pnpm test:integration` (6/6), `pnpm build` producing `lib/index.js` and
-`lib/client.js`, and `pnpm test:e2e` passing an inbound and outbound round trip
-against two real instances, including the optional trace extension's card
-declaration and header acknowledgement. `0.2.2-rc.3` through `0.2.2-rc.5`
-changed no coupling surface: vendor versions, `plugin-compatibility.ts`, the
-`DshClientManifest`/`DshBundleManifest` contracts and the host `zod` (`4.6.6`)
-are identical, so `src/`, dependency ranges and build layout were unchanged and
-only this verification record moved. `0.2.2-rc.1` through `0.2.2-rc.5`
-vendor cordis `4.1.0` and schemastery `3.19.0`, so the cordis peer range
-admits `>=4.0.2 <4.2`, and their waterfall makes the continuation a thunk:
-`next()` takes no arguments, so an
-`a2a/inbound-task` listener passes changes by mutating the decision and the
-plugin's terminal callback closes over it. `0.2.2-alpha.2` moved the tool
-executor to an explicit composition entry and moved
-`defineContentToolFixture` to `@deepseek-ai/dsh-tool-testkit`; the integration
-harness now mounts `@deepseek-ai/dsh-tool-executor-native` and imports the
-fixture from the testkit. `0.2.2-alpha.2`, `0.2.1-rc.3` and `0.2.1-rc.2` remain
-in the matrix; `0.2.1-alpha.2` and `0.1.7-rc.2` are also covered by the
-matrix on every push.
+`0.5.7` is verified against harness `0.3.0-rc.2`: `pnpm typecheck` (host +
+client + mirror check) with zero errors, `pnpm test` (207/207),
+`pnpm test:integration` (6/6), `pnpm build` producing `lib/index.js`,
+`lib/client.js` and `lib/types`, and `pnpm test:e2e` passing an inbound and
+outbound round trip between two real instances, including the optional trace
+extension's card declaration and header acknowledgement. The e2e matrix also
+covers `0.2.2-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.1`, `0.2.2-alpha.2`,
+`0.2.1-rc.3`, `0.2.1-rc.2`, `0.2.1-alpha.2` and `0.1.7-rc.2`.
 
-`0.2.2-rc.2` raised the harness's own `zod` from `4.4.3` to `4.6.6`, which this
-plugin does not follow. It keeps `dependencies.zod` on the `~4.4.3` line and
-types the only place its schemas cross into the host — `a2aDomainSpec` in
-`src/server/store.ts`, passed to `domainTable()` — from the host's signature
+`0.3.0-rc.2` vendors cordis `4.2.0` and schemastery `3.20.0`, so the cordis
+peer range is `>=4.0.2 <4.3` and the DSH peer ranges are `>=0.1.3 <0.4`.
+The release changed four consumed surfaces:
+
+- `@deepseek-ai/dsh-client-ui-slots` package root is now the host-only JS
+  entry; client code imports `PropsRuntime` from
+  `@deepseek-ai/dsh-client-ui-slots/client`.
+- `@deepseek-ai/dsh-tool-executor-native` was renamed to
+  `@deepseek-ai/dsh-tool-registry-native`; the integration harness mounts that
+  registry.
+- Session services are split: the integration harness imports `SessionStore`
+  from `@deepseek-ai/dsh-session-store` and mounts
+  `PersistedSessionDataService` from `@deepseek-ai/dsh-session-data-persisted`.
+- Dashboard routes require the host web session, and inbound endpoints require
+  a bearer token. The e2e signs in with the printed launch-token URL for a
+  cookie, sets the inbound token, and configures the outbound token through a
+  launch-time environment reference because the headless profile disables the
+  interactive credentials store. `probeService` also falls back to non-strict
+  Cordis resolution so an optional service with async initialization
+  (`credentials-local`) is found while startup is still in progress.
+
+The host keeps its own `zod` at `4.6.6`, which this plugin does not follow. It
+keeps `dependencies.zod` on the `~4.4.3` line and types the only place its
+schemas cross into the host — `a2aDomainSpec` in `src/server/store.ts`, passed
+to `domainTable()` — from the host's signature
 (`Parameters<typeof domainTable<string, V>>[0]`) instead of from its own copy.
 The host validates records with `parse`, so the runtime contract is
 version-independent; the real-persistence and e2e suites exercise that path
-against the running host. This keeps the source buildable on every harness
-generation in the matrix rather than only on the one whose zod patch level
-matches. A future release that consumes newer zod *type* features at the
-boundary must revisit the cast.
+against the running host.
 
 ## Known traps
 

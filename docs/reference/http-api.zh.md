@@ -1,7 +1,7 @@
 ---
 name: HTTP API 与 A2A 协议
 description: 回环面板动作、入站 JSON-RPC 端点、SSE 流式、任务状态、错误码、AgentCard 与出站工具契约
-update-time: 2026-11-18
+update-time: 2026-12-15
 ---
 
 # HTTP API 与 A2A 协议
@@ -18,8 +18,17 @@ update-time: 2026-11-18
 ## 1. 面板 API
 
 基础路径 `/a2a/api`，挂在 profile 的 web server 上。只接受回环来源
-（`127.0.0.1`、`::1`、`::ffff:127.0.0.1`），其他来源返回 `403`。POST 请求体上限
-固定为 1 MB，与 A2A 的 `maxBodyBytes` 配置无关。
+（`127.0.0.1`、`::1`、`::ffff:127.0.0.1`），其他来源返回 `403`。在 DSH 0.3.0 及之后，
+宿主还要求已登录的 web 会话，未认证的回环调用方会得到 `401`。先用 `dsh web` 打印的
+启动 token 换一次 cookie：
+
+```sh
+curl -sS -c /tmp/dsh-a2a.cookie \
+  'http://127.0.0.1:3080/?token=<launch-token>' >/dev/null
+```
+
+下面的示例用 `-b /tmp/dsh-a2a.cookie` 带上该 cookie。POST 请求体上限固定为 1 MB，
+与 A2A 的 `maxBodyBytes` 配置无关。
 
 ### 1.1 读端点
 
@@ -48,7 +57,7 @@ reasoning block；它不是 A2A 线协议的一部分，也不会通过 A2A 暴�
 
 ```json
 {
-  "version": "0.5.6",
+  "version": "0.5.7",
   "inbounds": [
     {
       "id": "e2e-b-ade6a7ad",
@@ -91,7 +100,7 @@ reasoning block；它不是 A2A 线协议的一部分，也不会通过 A2A 暴�
 ```json
 {
   "ok": true,
-  "current": "0.5.6",
+  "current": "0.5.7",
   "latest": "0.5.3",
   "hasUpdate": true,
   "ahead": false,
@@ -167,6 +176,7 @@ reasoning block；它不是 A2A 线协议的一部分，也不会通过 A2A 暴�
 |---|---|
 | `200` | 动作或读取成功 |
 | `400` | body 不是合法 JSON |
+| `401` | 缺少或无效的 DSH web 会话 |
 | `403` | 调用方不是回环 |
 | `404` | 请求的卡片或任务不存在 |
 | `405` | 方法不是 `GET`/`POST` |
@@ -175,10 +185,11 @@ reasoning block；它不是 A2A 线协议的一部分，也不会通过 A2A 暴�
 
 ### 1.4 示例
 
-创建入站实例：
+创建入站实例（设置 Bearer Token 前不会发布）：
 
 ```sh
 curl -sS -X POST http://127.0.0.1:3080/a2a/api \
+  -b /tmp/dsh-a2a.cookie \
   -H 'content-type: application/json' \
   -d '{
     "action": "inbound.create",
@@ -194,6 +205,7 @@ curl -sS -X POST http://127.0.0.1:3080/a2a/api \
 
 ```sh
 curl -sS -X POST http://127.0.0.1:3080/a2a/api \
+  -b /tmp/dsh-a2a.cookie \
   -H 'content-type: application/json' \
   -d '{ "action": "inbound.setAuth", "id": "reports-1a2b3c4d", "token": "s3cr3t" }'
 ```
@@ -202,6 +214,7 @@ curl -sS -X POST http://127.0.0.1:3080/a2a/api \
 
 ```sh
 curl -sS -X POST http://127.0.0.1:3080/a2a/api \
+  -b /tmp/dsh-a2a.cookie \
   -H 'content-type: application/json' \
   -d '{ "action": "outbound.discover", "agentCardUrl": "https://remote.example/a2a/x/agent-card.json" }'
 ```
@@ -210,6 +223,7 @@ curl -sS -X POST http://127.0.0.1:3080/a2a/api \
 
 ```sh
 curl -sS -X POST http://127.0.0.1:3080/a2a/api \
+  -b /tmp/dsh-a2a.cookie \
   -H 'content-type: application/json' \
   -d '{
     "action": "outbound.create",
@@ -495,7 +509,7 @@ a2a__<连接名>__<技能 id>
 
 ## 4. 当前限制
 
-以下行为在 `0.5.6` 是有意为之或已知的：
+以下行为在 `0.5.7` 是有意为之或已知的：
 
 - `SendMessage` 默认阻塞；`configuration.returnImmediately: true` 在启动任务后返回。
   历史是该任务的 A2A 可见输入/输出消息，不是完整的 DSH 逐轮 transcript。

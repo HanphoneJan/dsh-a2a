@@ -24,7 +24,7 @@ A2A agent 接入 DSH 变成模型工具。两个方向都是多实例，且完�
 - **可治理、可观测。** 入站任务经过 `a2a/inbound-task` waterfall；面板展示对端、
   会话、任务、计数与审计环。
 - **凭据而非明文。** 面板经 harness 凭据服务写入 token，实例记录只保留生成的
-  环境变量名。
+  环境变量名；headless profile 停用该凭据存储，从启动环境读取同名变量。
 - **版本与更新检查。** 面板显示插件版本、Node 运行环境和各卡片版本，并可向
   npm/GitHub 查询是否有新版本。
 
@@ -67,7 +67,7 @@ dsh plugin --profile <name> add <path-to>/hanphone-dsh-a2a-<version>.tgz
 | [测试](docs/testing.zh.md) | 哪一层测试能抓住哪类问题？ |
 | [中文文档（站点）](https://docs.hanphone.cn/docs/项目/dsh-a2a.html) | 安装、接口、运维与架构，含图 |
 
-手册描述 `0.5.6` 在 DeepSeek Harness `0.2.2-rc.5` 上的行为；版本范围与验证记录见
+手册描述 `0.5.7` 在 DeepSeek Harness `0.3.0-rc.2` 上的行为；版本范围与验证记录见
 [Harness 兼容性](docs/harness-compatibility.zh.md)。
 
 ## 开发

@@ -1,7 +1,7 @@
 ---
 name: HTTP API and A2A protocol
 description: Loopback dashboard actions, inbound JSON-RPC endpoints, SSE streaming, task states, error codes, AgentCard and outbound tool contract
-update-time: 2026-11-18
+update-time: 2026-12-15
 ---
 
 # HTTP API and A2A protocol
@@ -19,8 +19,17 @@ A remote A2A client can call an inbound endpoint but cannot drive the dashboard.
 
 Base path: `/a2a/api`, mounted on the profile web server. It accepts only
 loopback peers (`127.0.0.1`, `::1`, `::ffff:127.0.0.1`); any other peer gets
-`403`. The POST body limit is a fixed 1 MB, independent of the A2A
-`maxBodyBytes` setting.
+`403`. On DSH 0.3.0 and later the host also requires the authenticated web
+session, so an unauthenticated loopback caller gets `401`. Exchange the launch
+token printed by `dsh web` for a cookie once:
+
+```sh
+curl -sS -c /tmp/dsh-a2a.cookie \
+  'http://127.0.0.1:3080/?token=<launch-token>' >/dev/null
+```
+
+The examples below send that cookie with `-b /tmp/dsh-a2a.cookie`. The POST
+body limit is a fixed 1 MB, independent of the A2A `maxBodyBytes` setting.
 
 ### 1.1 Read endpoints
 
@@ -51,7 +60,7 @@ Snapshot example (values abbreviated):
 
 ```json
 {
-  "version": "0.5.6",
+  "version": "0.5.7",
   "inbounds": [
     {
       "id": "e2e-b-ade6a7ad",
@@ -94,7 +103,7 @@ Snapshot example (values abbreviated):
 ```json
 {
   "ok": true,
-  "current": "0.5.6",
+  "current": "0.5.7",
   "latest": "0.5.3",
   "hasUpdate": true,
   "ahead": false,
@@ -174,6 +183,7 @@ endpoint and skills. A failed action returns `409` with
 |---|---|
 | `200` | Action or read succeeded |
 | `400` | Body is not valid JSON |
+| `401` | Missing or invalid DSH web session |
 | `403` | Caller is not loopback |
 | `404` | The requested card or task does not exist |
 | `405` | Method other than `GET`/`POST` |
@@ -182,10 +192,11 @@ endpoint and skills. A failed action returns `409` with
 
 ### 1.4 Examples
 
-Create an inbound instance:
+Create an inbound instance (it stays unpublished until its bearer token is set):
 
 ```sh
 curl -sS -X POST http://127.0.0.1:3080/a2a/api \
+  -b /tmp/dsh-a2a.cookie \
   -H 'content-type: application/json' \
   -d '{
     "action": "inbound.create",
@@ -201,6 +212,7 @@ Set its bearer token:
 
 ```sh
 curl -sS -X POST http://127.0.0.1:3080/a2a/api \
+  -b /tmp/dsh-a2a.cookie \
   -H 'content-type: application/json' \
   -d '{ "action": "inbound.setAuth", "id": "reports-1a2b3c4d", "token": "s3cr3t" }'
 ```
@@ -209,6 +221,7 @@ Discover a remote card without creating a connection:
 
 ```sh
 curl -sS -X POST http://127.0.0.1:3080/a2a/api \
+  -b /tmp/dsh-a2a.cookie \
   -H 'content-type: application/json' \
   -d '{ "action": "outbound.discover", "agentCardUrl": "https://remote.example/a2a/x/agent-card.json" }'
 ```
@@ -217,6 +230,7 @@ Create the connection:
 
 ```sh
 curl -sS -X POST http://127.0.0.1:3080/a2a/api \
+  -b /tmp/dsh-a2a.cookie \
   -H 'content-type: application/json' \
   -d '{
     "action": "outbound.create",
@@ -538,7 +552,7 @@ are never concatenated into the model-facing result. An empty result renders as
 
 ## 4. Current limits
 
-These are intentional or known at `0.5.6`:
+These are intentional or known at `0.5.7`:
 
 - `SendMessage` blocks by default; `configuration.returnImmediately: true`
   returns after starting the task. History is the task's A2A-visible input and

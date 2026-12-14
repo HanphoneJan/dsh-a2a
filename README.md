@@ -10,9 +10,10 @@ storage domain, not in a config file.
 ## What you get
 
 - **Inbound servers.** Each instance has its own endpoint
-  (`/a2a/<id>`), AgentCard, preset binding, auth token and enabled flag. Its
-  skills are the model-invocable entries of that preset's skill directory, so
-  there is no skill form to fill in.
+  (`/a2a/<id>`), AgentCard, preset binding, **required bearer token** and
+  enabled flag. Endpoints publish once the token is set. Its skills are the
+  model-invocable entries of that preset's skill directory, so there is no
+  skill form to fill in.
 - **Outbound connections.** Each connection has its own remote card URL, token,
   timeout and optional preset. Every enabled remote skill becomes a model tool
   named `a2a__<connection>__<skill>`.
@@ -33,7 +34,8 @@ storage domain, not in a config file.
   counters and an audit ring.
 - **Credentials, not secrets in records.** The UI writes tokens through the
   harness credentials service; records keep only the generated environment
-  variable name.
+  variable name. Headless profiles disable that store and resolve the same
+  variable from the launch environment.
 - **Version and update check.** The panel shows the installed version, the Node
   runtime and each card's version, and can check npm/GitHub for a newer release.
 
@@ -57,8 +59,8 @@ startup.
 ## Quick start
 
 1. Restart DSH and open **Settings → A2A 连接**.
-2. Create an inbound server: pick a name, a preset and optionally a bearer
-   token. The endpoint and card are live immediately.
+2. Create an inbound server: pick a name, a preset and a **required** bearer
+   token. The endpoint and card publish once the token is set.
 3. Add an outbound connection: paste a remote AgentCard URL, click **Import**,
    review the discovered skills, then **Connect**.
 
@@ -79,7 +81,7 @@ directions with `curl` examples. The exact payloads are in the
 | [Harness compatibility](docs/harness-compatibility.md) | How do I move the plugin to another DSH release? |
 | [Testing](docs/testing.md) | Which test layer catches which breakage? |
 
-The manual describes `0.5.6` against DeepSeek Harness `0.2.2-rc.5`; ranges and
+The manual describes `0.5.7` against DeepSeek Harness `0.3.0-rc.2`; ranges and
 the verification record are in
 [harness compatibility](docs/harness-compatibility.md).
 

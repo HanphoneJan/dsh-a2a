@@ -42,6 +42,7 @@ const PLUGIN_DIR = REPO
 const PLUGIN_LIB = join(REPO, 'lib', 'index.js')
 const PKG_NAME = '@hanphone/dsh-a2a'
 const TRACE_URI = 'https://github.com/hanphone/dsh-a2a/blob/main/docs/extensions/dsh-trace/v1.md'
+const INBOUND_TOKEN = 'e2e-inbound-token'
 const KEEP = process.env.DSH_A2A_KEEP === '1'
 
 /** Child processes to tear down (process groups). */
@@ -164,20 +165,37 @@ async function startMockLlm(label, port, args) {
   return service
 }
 
-/** Start one DSH web instance on the given home/port and return its tokenized URL. */
-async function startDshWeb(label, home, port, mockPort) {
+/**
+ * Exchange the printed launch-token URL for the host's browser-session cookie.
+ * The dashboard route is an authenticated web route; its browser panel sends
+ * this cookie, and so must an HTTP client that drives `/a2a/api`.
+ */
+async function authenticateWeb(label, launchUrl) {
+  const response = await fetch(launchUrl, { redirect: 'manual' })
+  const setCookies = typeof response.headers.getSetCookie === 'function'
+    ? response.headers.getSetCookie()
+    : [response.headers.get('set-cookie')].filter((value) => value !== null)
+  const cookie = setCookies.map((value) => value.split(';', 1)[0]).filter(Boolean).join('; ')
+  if (cookie === '') fail(`${label} web login set no cookie`, `HTTP ${response.status}`)
+  return { cookie, base: `${new URL(launchUrl).origin}/` }
+}
+
+/** Start one DSH web instance on the given home/port and return its login session. */
+async function startDshWeb(label, home, port, mockPort, extraEnv = {}) {
   const service = spawnService(`dsh-web-${label}`, 'pnpm', ['dsh', 'web', '--no-open', '--port', String(port)], {
     env: {
       DSH_HOME: home,
       DEEPSEEK_BASE_URL: `http://127.0.0.1:${mockPort}/v1`,
       DEEPSEEK_API_KEY: 'mock-key',
+      ...extraEnv,
     },
   })
   const url = await service.waitFor(`${label} web URL`, (out) => {
     const match = /dsh web: (http:\/\/[^\s]+)/.exec(out)
     return match?.[1]
   })
-  return { service, url }
+  const { cookie, base } = await authenticateWeb(label, url)
+  return { service, url, cookie, base }
 }
 
 /** One DSH home with a profile whose bundle list mounts the built plugin. */
@@ -194,10 +212,10 @@ async function writeHomeProfile(home, profile, bundles) {
 }
 
 /** POST one A2A dashboard control action and return the parsed reply. */
-async function control(base, action) {
-  const response = await fetch(new URL('/a2a/api', base), {
+async function control(web, action) {
+  const response = await fetch(new URL('/a2a/api', web.base), {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', cookie: web.cookie },
     body: JSON.stringify(action),
   })
   if (!response.ok) throw new Error(`control ${action.action} failed: HTTP ${response.status} ${await response.text()}`)
@@ -205,8 +223,8 @@ async function control(base, action) {
 }
 
 /** The whole dashboard snapshot. */
-async function snapshot(base) {
-  const response = await fetch(new URL('/a2a/api', base))
+async function snapshot(web) {
+  const response = await fetch(new URL('/a2a/api', web.base), { headers: { cookie: web.cookie } })
   if (!response.ok) throw new Error(`snapshot failed: HTTP ${response.status}`)
   return response.json()
 }
@@ -217,10 +235,10 @@ async function snapshot(base) {
  * dashboard view on a loaded runner; a bounded poll keeps the assertion about
  * the round trip, not about scheduling.
  */
-async function waitForTask(base, test, timeoutMs = 20_000) {
+async function waitForTask(web, test, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs
   for (;;) {
-    const { tasks = [] } = await snapshot(base)
+    const { tasks = [] } = await snapshot(web)
     const task = tasks.find(test)
     if (task !== undefined) return { task, tasks }
     if (Date.now() >= deadline) return { task: undefined, tasks }
@@ -232,7 +250,7 @@ async function waitForTask(base, test, timeoutMs = 20_000) {
 async function sendMessage(base, endpointPath, text, options = {}) {
   const response = await fetch(new URL(endpointPath, base), {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...(options.headers ?? {}) },
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${INBOUND_TOKEN}`, ...(options.headers ?? {}) },
     body: JSON.stringify({
       jsonrpc: '2.0',
       id: 'e2e',
@@ -285,9 +303,6 @@ async function main() {
   const portMockA = await freePort()
   const portWebB = await freePort()
   const portWebA = await freePort()
-  const baseB = `http://127.0.0.1:${portWebB}/`
-  const baseA = `http://127.0.0.1:${portWebA}/`
-
   const mockB = await startMockLlm('b', portMockB, ['--sequence', 'success', '--success-text', 'OK', '--repeat-last'])
   const mockA = await startMockLlm('a', portMockA, [
     '--sequence', 'tool_call_success,success',
@@ -298,10 +313,14 @@ async function main() {
   ])
 
   const webB = await startDshWeb('b', homeB, portWebB, portMockB)
-  const webA = await startDshWeb('a', homeA, portWebA, portMockA)
+  // The headless profile disables the interactive credentials store, so the
+  // outbound token is configured as a launch-time environment reference shared
+  // by A's web instance and its headless run.
+  const webA = await startDshWeb('a', homeA, portWebA, portMockA, { A2A_E2E_TOKEN: INBOUND_TOKEN })
+  const baseB = webB.base
 
   // ---- 1. inbound over the real HTTP surface ------------------------------
-  const created = await control(baseB, {
+  const created = await control(webB, {
     action: 'inbound.create',
     name: 'e2e-b',
     description: 'e2e inbound',
@@ -311,9 +330,16 @@ async function main() {
     enabled: true,
   })
   if (!created.ok) fail('inbound.create failed', JSON.stringify(created))
-  const inbound = (await snapshot(baseB)).inbounds[0]
+  // Inbound endpoints are published only after a Bearer token is set.
+  const inboundId = created.id ?? (await snapshot(webB)).inbounds[0]?.id
+  const authorized = await control(webB, { action: 'inbound.setAuth', id: inboundId, token: INBOUND_TOKEN })
+  if (!authorized.ok) fail('inbound.setAuth failed', JSON.stringify(authorized))
+  const inbound = (await snapshot(webB)).inbounds[0]
   const cardResponse = await fetch(new URL(inbound.cardPath, baseB))
-  if (!cardResponse.ok) fail(`AgentCard fetch failed: HTTP ${cardResponse.status}`)
+  if (!cardResponse.ok) {
+    const { out, err } = webB.service.output()
+    fail(`AgentCard fetch failed: HTTP ${cardResponse.status} for ${inbound.cardPath}`, `${out}\n${err}`)
+  }
   const card = await cardResponse.json()
   if (!Array.isArray(card.skills) || card.skills.length === 0) fail('AgentCard advertises no skills', JSON.stringify(card))
   if (!card.capabilities?.extensions?.some((extension) => extension.uri === TRACE_URI)) {
@@ -329,14 +355,15 @@ async function main() {
   log('inbound: AgentCard + SendMessage -> OK; trace extension advertised and acknowledged')
 
   // ---- 2. outbound registration ------------------------------------------
-  const connected = await control(baseA, {
+  const connected = await control(webA, {
     action: 'outbound.create',
     name: 'b',
     agentCardUrl: new URL(inbound.cardPath, baseB).href,
+    bearerTokenEnv: 'A2A_E2E_TOKEN',
     enabled: true,
   })
   if (!connected.ok) fail('outbound.create failed', JSON.stringify(connected))
-  const outbound = (await snapshot(baseA)).outbounds.find((entry) => entry.name === 'b')
+  const outbound = (await snapshot(webA)).outbounds.find((entry) => entry.name === 'b')
   if (outbound?.state !== 'connected') fail(`outbound not connected: ${JSON.stringify(outbound)}`)
   if (outbound.toolCount < 1) fail(`outbound registered ${outbound.toolCount} tools, expected at least 1`)
   log(`outbound: connected, ${outbound.skillCount} skill(s), ${outbound.toolCount} tool(s)`)
@@ -351,6 +378,7 @@ async function main() {
       DSH_HOME: homeA,
       DEEPSEEK_BASE_URL: `http://127.0.0.1:${portMockA}/v1`,
       DEEPSEEK_API_KEY: 'mock-key',
+      A2A_E2E_TOKEN: INBOUND_TOKEN,
     },
     stdin: 'pipe',
   })
@@ -371,7 +399,7 @@ async function main() {
   if (exit !== 0) fail(`headless outbound run exited ${exit}`, `${out}\n${err}`)
   if (!out.includes('OK')) fail(`headless outbound output did not contain OK`, out)
 
-  const remote = await waitForTask(baseB, (task) => String(task.contextId).startsWith('a2a-out-'))
+  const remote = await waitForTask(webB, (task) => String(task.contextId).startsWith('a2a-out-'))
   const remoteTask = remote.task
   if (remoteTask === undefined) {
     const seen = remote.tasks.map((task) => `${String(task.contextId)} (${String(task.state)})`).join(', ')
