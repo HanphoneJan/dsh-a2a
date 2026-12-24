@@ -213,16 +213,19 @@ idles the affected capability instead of failing the plugin.
 | `attachments` | inbound image/file parts, advertised input modes | Raw attachments degrade to placeholders; the card advertises text only |
 | `agentPresets` | preset selection, skill derivation | Preset selection is unavailable; derived skills fall back to `chat` |
 | `skills` | skill derivation | The card falls back to `chat` |
-| `credentials` | token storage and resolution | GUI token writes fail; externally exported env vars still work |
+| `credentials` | token storage and resolution | Inbound `setAuth` falls back to the record's `authToken` field and can still publish; outbound `setAuth` fails and still needs an external env var |
 | `subagents` | subagent executor | The subagent executor is not wired |
 | `agentDefaultModel` | model options for inbound sessions | Sessions use the harness default |
 | `tools` | outbound tool registration | Outbound connections connect but register no tools |
 | `commands` | `/a2a` | The chat command is not registered |
+| `sessionTitle` | explicit title on the first open of an inbound session | Inbound sessions keep the default/unnamed title |
+| `sessions` | fallback live-session lookup for the title rename | Skipped when `onSessionOpened` carries no session object |
 
 The base `web` profile mounts all of these. A custom composition should include
 `storageDomain`, `webServer`, `agents`, `agentPresets`, `skills`, `tools` and
 `commands`; add `attachments`, `credentials`, `subagents` and `agentDefaultModel`
-for those capabilities.
+for those capabilities. Session titles use the optional `sessionTitle` service
+(with `sessions` as fallback lookup) and never fail the task when absent.
 
 ## Storage
 
@@ -233,7 +236,7 @@ Durable state is the `a2a` storage domain:
 | `tasks` | Task records, including the source instance id |
 | `contexts` | Context id → session id bindings |
 | `agents` | Per-outbound-instance agent records (key `out:<id>`) |
-| `inbound_servers` | Inbound instance records (key `in:<id>`) |
+| `inbound_servers` | Inbound instance records (key `in:<id>`); may carry a local `authToken` fallback when no credentials service is mounted |
 | `outbound_servers` | Outbound instance records (key `out:<id>`) |
 
 The domain uses the profile's JSON backend by default. To route only `a2a` to
@@ -280,15 +283,19 @@ Operational notes:
   server to a network, configure a bearer token on every inbound instance and
   terminate TLS at the proxy. The plugin adds no TLS; request, body and
   concurrency limits are process-local, not a distributed quota.
-- **Tokens are credential references.** The panel writes each token through
-  `ctx.credentials.set` under `A2A_INBOUND_<ID>` or `A2A_OUTBOUND_<ID>`
-  (uppercased, non-alphanumerics replaced with `_`). The record keeps only the
-  name; the card stores only the scheme, and the panel never echoes the value
-  back. Resolution runs when an instance is assembled (add, update, boot and
-  `setAuth`), reading the credentials service first and the process environment
-  second. Headless profiles disable the interactive credentials store, so
-  headless runs resolve the variable from the launch environment; create the
-  outbound connection with `bearerTokenEnv` naming that variable.
+- **Tokens are credential references.** When the credentials service is
+  mounted, the panel writes each token through `ctx.credentials.set` under
+  `A2A_INBOUND_<ID>` or `A2A_OUTBOUND_<ID>` (uppercased, non-alphanumerics
+  replaced with `_`) and the record keeps only the name. Without that service,
+  inbound `setAuth` stores the value in the record's `authToken` fallback and
+  can still publish; outbound `setAuth` fails and needs an external env var (or
+  `bearerTokenEnv` on create). The card stores only the scheme, and the panel
+  never echoes the value back. Resolution runs when an instance is assembled
+  (add, update, boot and `setAuth`), reading the credentials service first, the
+  process environment second, then the inbound record fallback. Headless
+  profiles disable the interactive credentials store, so headless runs resolve
+  the variable from the launch environment; create the outbound connection with
+  `bearerTokenEnv` naming that variable.
 - **Inbound auth.** Every request needs `Authorization: Bearer <token>`,
   otherwise `401` with `WWW-Authenticate: Bearer`. An inbound instance without
   a token stays unpublished. Streaming requests are authorized before the

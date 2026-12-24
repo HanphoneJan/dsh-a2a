@@ -26,13 +26,13 @@ Visibility-specific coverage lives in `tests/unit/agent-runtime.spec.ts` (reason
 fallback and tool trace lifecycle), `tests/unit/a2a-server.spec.ts` (history,
 empty output, extension activation), `tests/unit/outbound-tools.spec.ts`
 (outbound result selection) and `tests/unit/subagent.spec.ts` (subagent reasoning
-filter).
+filter). Inbound session titles are covered by `tests/unit/session-title.spec.ts`.
 
 ## Commands
 
 ```sh
 pnpm typecheck        # host (tsc -b) + client + mirror check
-pnpm test             # vitest run: unit + composition + integration (199 tests)
+pnpm test             # vitest run: unit + composition + integration (207 tests)
 pnpm test:integration # only the real-persistence suite
 pnpm build            # tsc + tsdown + browser bundle -> lib/
 pnpm test:e2e         # hermetic two-instance A2A smoke (needs a built plugin)

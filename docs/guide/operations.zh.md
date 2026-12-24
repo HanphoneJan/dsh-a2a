@@ -187,15 +187,18 @@ HTTP API。
 | `attachments` | 入站图片/文件 part、宣告的输入模式 | 原始附件降级为占位文本；卡片只宣告文本 |
 | `agentPresets` | preset 选择、技能派生 | 无法选择 preset；派生技能回退到 `chat` |
 | `skills` | 技能派生 | 卡片回退到 `chat` |
-| `credentials` | token 存储与解析 | GUI 写 token 失败；外部 export 的环境变量仍可用 |
-| `subagents` | subagent 执行器 | subagent 执行器不接线 |
-| `agentDefaultModel` | 入站会话的模型选项 | 会话使用 harness 默认值 |
-| `tools` | 出站工具注册 | 出站连接能连上，但注册不了工具 |
-| `commands` | `/a2a` | 聊天命令不注册 |
+| `credentials` | 没有凭据服务：入站 `setAuth` 把 token 落到记录的回退字段 `authToken` 并可发布；出站 `setAuth` 失败，外部环境变量仍可用 |
+| `subagents` | 不接 `subagent` 执行器 |
+| `agentDefaultModel` | 会话用 harness 默认模型 |
+| `tools` | 出站能连，但工具注册不上 |
+| `commands` | `/a2a` 不注册 |
+| `sessionTitle` | 入站会话首次打开时不显式命名（保持默认/未命名） |
+| `sessions` | `onSessionOpened` 没带 session 对象时无法回退查找，跳过会话标题命名 |
 
-基础 `web` profile 已挂载全部。自定义组合应包含 `storageDomain`、`webServer`、
+基础 `web` profile 会带齐这些服务。自己组合时，至少要有 `storageDomain`、`webServer`、
 `agents`、`agentPresets`、`skills`、`tools` 与 `commands`；需要对应能力时再加
-`attachments`、`credentials`、`subagents` 与 `agentDefaultModel`。
+`attachments`、`credentials`、`subagents` 与 `agentDefaultModel`。会话标题依赖可选的
+`sessionTitle`（回退查找用 `sessions`），缺失不影响任务。
 
 ## 存储
 
@@ -206,7 +209,7 @@ HTTP API。
 | `tasks` | 任务记录，含来源实例 id |
 | `contexts` | 上下文 id → 会话 id 绑定 |
 | `agents` | 每个出站实例的 agent 记录（键 `out:<id>`） |
-| `inbound_servers` | 入站实例记录（键 `in:<id>`） |
+| `inbound_servers` | 入站实例记录（键 `in:<id>`）；缺少 credentials 服务时可带本地回退字段 `authToken` |
 | `outbound_servers` | 出站实例记录（键 `out:<id>`） |
 
 域默认走 profile 的 JSON 后端。只把 `a2a` 域路由到 SQLite：
@@ -246,10 +249,12 @@ HTTP API。
 - **A2A 端点与 GUI 共用同一个 web server。** 若把该 server 暴露到网络，给每个入站
   实例配置 Bearer Token，并在代理层终止 TLS。插件不提供 TLS；请求、请求体与并发限制
   都是进程内的，不是分布式配额。
-- **token 是凭据引用。** 面板经 `ctx.credentials.set` 把 token 写到
-  `A2A_INBOUND_<ID>` 或 `A2A_OUTBOUND_<ID>`（大写，非字母数字替换为 `_`）。
-  记录只存变量名，卡片只存方案，面板不回显值。解析发生在实例组装时（新增、更新、
-  启动与 `setAuth`），先读凭据服务，再读进程环境。headless profile 停用交互式凭据存储，
+- **token 是凭据引用。** credentials 服务可用时，面板经 `ctx.credentials.set` 把 token
+  写到 `A2A_INBOUND_<ID>` 或 `A2A_OUTBOUND_<ID>`（大写，非字母数字替换为 `_`），
+  记录只存变量名。没有该服务时，入站 `setAuth` 把值落到记录的 `authToken` 回退字段
+  并可发布；出站 `setAuth` 失败，需要外部环境变量（或创建时的 `bearerTokenEnv`）。
+  卡片只存方案，面板不回显值。解析发生在实例组装时（新增、更新、启动与 `setAuth`），
+  先读凭据服务，再读进程环境，最后回退入站记录。headless profile 停用交互式凭据存储，
   headless 运行从启动环境解析同名变量；创建出站连接时用 `bearerTokenEnv` 指定该变量。
 - **入站鉴权。** 每个请求都要带 `Authorization: Bearer <token>`，否则返回 `401` 与
   `WWW-Authenticate: Bearer`；没有 token 的入站实例不会发布。流式请求在写 `200` SSE 头
