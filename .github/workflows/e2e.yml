@@ -1,7 +1,7 @@
 name: A2A e2e
 
 # Reusable hermetic e2e: build one DeepSeek Harness tag, build the plugin, and
-# run the two-instance A2A smoke against it. Called by `ci.yml` once per
+# run the two-instance A2A smoke against it. Called by `ci.yml` for the pinned
 # supported harness version on every push, pull request, and manual dispatch.
 #
 # The sibling-harness layout is mandatory: the plugin's tests resolve

@@ -14,7 +14,8 @@ update-time: 2026-12-15
 
 ## 开始之前
 
-需要 DeepSeek Harness `0.3.0-rc.2`（已核对版本；其他受支持的 0.2.x 仍在兼容矩阵中）和运行中的 web 应用，
+需要 DeepSeek Harness `0.3.0-rc.2`（最低受支持且已核对的版本；后续 0.3.x 受支持，更早的
+harness 版本不再支持）和运行中的 web 应用，
 默认地址为 `http://127.0.0.1:3080/`。基础 `web` profile 已挂载插件用到的全部服务；
 自定义组合见[宿主服务](operations.zh.md#宿主服务)。
 

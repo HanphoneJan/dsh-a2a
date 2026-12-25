@@ -15,10 +15,10 @@ is in the [HTTP API reference](../reference/http-api.md).
 
 ## Before you start
 
-You need DeepSeek Harness `0.3.0-rc.2` (the verified version; other supported
-0.2.x releases remain in the compatibility matrix) and a running web app,
-normally at `http://127.0.0.1:3080/`. The base `web` profile mounts every service
-the plugin uses; for a custom composition see
+You need DeepSeek Harness `0.3.0-rc.2` (the minimum supported and verified
+version; later 0.3.x releases are supported, older harness versions are not)
+and a running web app, normally at `http://127.0.0.1:3080/`. The base `web`
+profile mounts every service the plugin uses; for a custom composition see
 [host services](operations.md#host-services).
 
 ## Install and verify

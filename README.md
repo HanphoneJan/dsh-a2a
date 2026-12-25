@@ -81,8 +81,8 @@ directions with `curl` examples. The exact payloads are in the
 | [Harness compatibility](docs/harness-compatibility.md) | How do I move the plugin to another DSH release? |
 | [Testing](docs/testing.md) | Which test layer catches which breakage? |
 
-The manual describes `0.5.7` against DeepSeek Harness `0.3.0-rc.2`; ranges and
-the verification record are in
+The manual describes `0.5.7` against DeepSeek Harness `0.3.0-rc.2`; older
+harness versions are not supported. Ranges and the verification record are in
 [harness compatibility](docs/harness-compatibility.md).
 
 ## Development

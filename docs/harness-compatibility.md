@@ -155,12 +155,13 @@ client + mirror check) with zero errors, `pnpm test` (207/207),
 `pnpm test:integration` (6/6), `pnpm build` producing `lib/index.js`,
 `lib/client.js` and `lib/types`, and `pnpm test:e2e` passing an inbound and
 outbound round trip between two real instances, including the optional trace
-extension's card declaration and header acknowledgement. The e2e matrix also
-covers `0.2.2-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.1`, `0.2.2-alpha.2`,
-`0.2.1-rc.3`, `0.2.1-rc.2`, `0.2.1-alpha.2` and `0.1.7-rc.2`.
+extension's card declaration and header acknowledgement. Harness versions older
+than `0.3.0-rc.2` are not supported; the e2e job runs only against the pinned
+`0.3.0-rc.2` tag.
 
 `0.3.0-rc.2` vendors cordis `4.2.0` and schemastery `3.20.0`, so the cordis
-peer range is `>=4.0.2 <4.3` and the DSH peer ranges are `>=0.1.3 <0.4`.
+peer range is `>=4.2.0 <4.3`, schemastery is `>=3.20.0 <4`, and the DSH peer
+ranges are `>=0.3.0-rc.2 <0.4`.
 The release changed four consumed surfaces:
 
 - `@deepseek-ai/dsh-client-ui-slots` package root is now the host-only JS

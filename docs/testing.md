@@ -97,10 +97,9 @@ manual inspection, not a CI gate. `Ctrl+C` tears down every child and temp home.
 ## CI
 
 `.github/workflows/ci.yml` runs `check` (typecheck, unit, composition and
-real-persistence tests) and the e2e matrix on every push and pull request. The
-matrix covers the supported harness versions (`0.3.0-rc.2`, `0.2.2-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.1`, `0.2.2-alpha.2`,
-`0.2.1-rc.3`, `0.2.1-rc.2`, `0.2.1-alpha.2`, `0.1.7-rc.2`); manual dispatch
-re-runs the same matrix.
+real-persistence tests) and e2e on every push, pull request and manual
+dispatch. Both use the pinned harness `0.3.0-rc.2`; older harness versions are
+not supported.
 
-Widen the matrix in the same change that widens `peerDependencies`, and record
-the result in [Harness compatibility](harness-compatibility.md).
+Change `PINNED_HARNESS` in the same commit that updates `peerDependencies`, and
+record the result in [Harness compatibility](harness-compatibility.md).

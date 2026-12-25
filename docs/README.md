@@ -36,9 +36,8 @@ The manual describes plugin `0.5.7` on DeepSeek Harness `0.3.0-rc.2`.
 ## Versions and source of truth
 
 - Plugin: `@hanphone/dsh-a2a` `0.5.7`
-- Verified against: DeepSeek Harness `0.3.0-rc.2`; the e2e matrix also covers
-  `0.2.2-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.1`, `0.2.2-alpha.2`, `0.2.1-rc.3`,
-  `0.2.1-rc.2`, `0.2.1-alpha.2` and `0.1.7-rc.2`
+- Verified against: DeepSeek Harness `0.3.0-rc.2`; older harness versions are
+  not supported
 - Protocol: A2A `1.0.1` JSON-RPC binding; the declared protocol version is `1.0`
 
 When this manual and the code disagree, `src/` and `tests/` win. Each page is

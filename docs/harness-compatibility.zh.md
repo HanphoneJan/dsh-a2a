@@ -140,13 +140,12 @@ tar tzf dsh-a2a-<version>.tgz | grep -E '^package/lib/(index|client)\.js$'
 `0.5.7` 已对 harness `0.3.0-rc.2` 验证：`pnpm typecheck`（宿主 + 客户端 + 镜像
 检查）零错误、`pnpm test`（207/207）、`pnpm test:integration`（6/6）、`pnpm build`
 产出 `lib/index.js`、`lib/client.js` 与 `lib/types`、`pnpm test:e2e` 在两个真实实例间
-跑通入站与出站往返，并验证可选 trace 扩展的卡片宣告与 header 回显。e2e 矩阵同时覆盖
-`0.2.2-rc.5`、`0.2.2-rc.3`、`0.2.2-rc.1`、`0.2.2-alpha.2`、`0.2.1-rc.3`、
-`0.2.1-rc.2`、`0.2.1-alpha.2` 与 `0.1.7-rc.2`。
+跑通入站与出站往返，并验证可选 trace 扩展的卡片宣告与 header 回显。早于
+`0.3.0-rc.2` 的 harness 版本不再支持；e2e 作业只对固定的 `0.3.0-rc.2` tag 运行。
 
 `0.3.0-rc.2` vendor 了 cordis `4.2.0` 与 schemastery `3.20.0`，因此 cordis peer
-范围是 `>=4.0.2 <4.3`，DSH peer 范围是 `>=0.1.3 <0.4`。该版本改动了四处插件消费的
-接口面：
+范围是 `>=4.2.0 <4.3`，schemastery 是 `>=3.20.0 <4`，DSH peer 范围是
+`>=0.3.0-rc.2 <0.4`。该版本改动了四处插件消费的接口面：
 
 - `@deepseek-ai/dsh-client-ui-slots` 包根入口现在是仅宿主的 JS 文件；客户端代码从
   `@deepseek-ai/dsh-client-ui-slots/client` 导入 `PropsRuntime`。
