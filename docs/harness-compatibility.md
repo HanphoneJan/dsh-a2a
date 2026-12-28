@@ -150,36 +150,39 @@ tar tzf dsh-a2a-<version>.tgz | grep -E '^package/lib/(index|client)\.js$'
 
 ## Current status
 
-`0.5.7` is verified against harness `0.3.0-rc.2`: `pnpm typecheck` (host +
+`0.5.8` is verified against harness `0.4.0-rc.1`: `pnpm typecheck` (host +
 client + mirror check) with zero errors, `pnpm test` (207/207),
-`pnpm test:integration` (6/6), `pnpm build` producing `lib/index.js`,
-`lib/client.js` and `lib/types`, and `pnpm test:e2e` passing an inbound and
-outbound round trip between two real instances, including the optional trace
-extension's card declaration and header acknowledgement. Harness versions older
-than `0.3.0-rc.2` are not supported; the e2e job runs only against the pinned
-`0.3.0-rc.2` tag.
+`pnpm build` producing `lib/index.js`, `lib/client.js` and `lib/types`, and
+`pnpm test:e2e` passing an inbound and outbound round trip between two real
+instances, including the optional trace extension's card declaration and
+header acknowledgement. Harness versions older than `0.3.0-rc.2` are not
+supported; the e2e job runs only against the pinned `0.4.0-rc.1` tag.
 
-`0.3.0-rc.2` vendors cordis `4.2.0` and schemastery `3.20.0`, so the cordis
-peer range is `>=4.2.0 <4.3`, schemastery is `>=3.20.0 <4`, and the DSH peer
-ranges are `>=0.3.0-rc.2 <0.4`.
-The release changed four consumed surfaces:
+`0.4.0-rc.1` vendors cordis `4.3.0` and schemastery `3.21.0`, so the cordis
+peer range is `>=4.2.0 <4.4`, schemastery is `>=3.20.0 <4`, and the DSH peer
+ranges are `>=0.3.0-rc.2 <0.5` (the `0.3.0-rc.2` line was verified by
+`0.5.7`). The release raised the vendored cordis line from `4.2.1` to
+`4.3.0` and schemastery from `3.20.1` to `3.21.0`; the consumed surfaces were
+audited and the plugin source needed no runtime change:
 
-- `@deepseek-ai/dsh-client-ui-slots` package root is now the host-only JS
-  entry; client code imports `PropsRuntime` from
-  `@deepseek-ai/dsh-client-ui-slots/client`.
-- `@deepseek-ai/dsh-tool-executor-native` was renamed to
-  `@deepseek-ai/dsh-tool-registry-native`; the integration harness mounts that
-  registry.
-- Session services are split: the integration harness imports `SessionStore`
-  from `@deepseek-ai/dsh-session-store` and mounts
-  `PersistedSessionDataService` from `@deepseek-ai/dsh-session-data-persisted`.
-- Dashboard routes require the host web session, and inbound endpoints require
-  a bearer token. The e2e signs in with the printed launch-token URL for a
-  cookie, sets the inbound token, and configures the outbound token through a
-  launch-time environment reference because the headless profile disables the
-  interactive credentials store. `probeService` also falls back to non-strict
-  Cordis resolution so an optional service with async initialization
-  (`credentials-local`) is found while startup is still in progress.
+- Cordis event listeners now take an `EventOptions` object instead of a
+  boolean `prepend` shorthand; the plugin never passed a boolean third
+  argument.
+- `agentCarrier` and `parentAgentOptionsForDelegation` were removed; neither
+  is imported here.
+- The timer service key moved to `std:timer`; the plugin uses
+  `setTimeout`/`setInterval` directly, so it has no timer injection.
+- LLM lookup-map augmentations moved to `@deepseek-ai/dsh-llm/types`; the
+  compile-time mirror check now declares its `a2a` source kind there.
+- The 0.4 host now fits each request's output cap inside the context window
+  (`LlmRuntime` `fitOutputCap`); this plugin's session execution inherits it
+  through the host and does not size output caps itself.
+
+The earlier `0.3.0-rc.2` verification (`0.5.7`) covered four consumed surfaces
+that remain compatible in 0.4: the `ui-slots/client` import, the renamed
+`dsh-tool-registry-native` test registry, the split session store/data
+services in the integration harness, and web-session authentication plus
+mandatory bearer tokens in the e2e.
 
 The host keeps its own `zod` at `4.6.6`, which this plugin does not follow. It
 keeps `dependencies.zod` on the `~4.4.3` line and types the only place its

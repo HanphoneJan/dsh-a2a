@@ -27,7 +27,7 @@ import type { AgentUserMessage, LiveAgent } from '../../src/server/exec/agent-ru
 // The plugin owns its source kind. The harness's `MessageSourceMap` is
 // merge-extensible, so a producer declares its own member here rather than
 // reusing the retired `plugin` catch-all that the v4 codec rejects.
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'a2a': { kind: 'a2a' }
   }

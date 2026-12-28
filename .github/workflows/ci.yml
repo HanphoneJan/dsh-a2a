@@ -4,7 +4,7 @@ name: CI
 #   check      — typecheck (host + client + mirror check) and the
 #                unit/composition/real-persistence suites. Fast; every push
 #                and pull request.
-#   e2e        — the hermetic two-instance A2A smoke against the pinned 0.3.x
+#   e2e        — the hermetic two-instance A2A smoke against the pinned 0.4.x
 #                harness line. Every push, every pull request, and manual
 #                dispatch, so a release cannot ship against an untested host.
 #
@@ -22,10 +22,10 @@ env:
   PNPM_VERSION: '11.28.5'
   HARNESS_REPO: deepseek-ai/deepseek-harness
   # The pinned version is the one `check` typechecks against and the one
-  # `e2e` verifies. Only DeepSeek Harness 0.3.0-rc.2+ is supported; older
-  # harness lines are intentionally dropped. Keep it in sync with the
+  # `e2e` verifies. DeepSeek Harness 0.3.0-rc.2+ and 0.4.x are supported; the
+  # workflow pins the verified 0.4.0-rc.1 line. Keep it in sync with the
   # compatibility record.
-  PINNED_HARNESS: dsh-v0.3.0-rc.2
+  PINNED_HARNESS: dsh-v0.4.0-rc.1
 
 jobs:
   check:
@@ -90,7 +90,7 @@ jobs:
       fail-fast: false
       matrix:
         harness:
-          - dsh-v0.3.0-rc.2
+          - dsh-v0.4.0-rc.1
     uses: ./.github/workflows/e2e.yml
     with:
       harness: ${{ matrix.harness }}

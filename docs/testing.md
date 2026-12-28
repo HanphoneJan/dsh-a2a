@@ -98,7 +98,7 @@ manual inspection, not a CI gate. `Ctrl+C` tears down every child and temp home.
 
 `.github/workflows/ci.yml` runs `check` (typecheck, unit, composition and
 real-persistence tests) and e2e on every push, pull request and manual
-dispatch. Both use the pinned harness `0.3.0-rc.2`; older harness versions are
+dispatch. Both use the pinned harness `0.4.0-rc.1`; older harness versions are
 not supported.
 
 Change `PINNED_HARNESS` in the same commit that updates `peerDependencies`, and

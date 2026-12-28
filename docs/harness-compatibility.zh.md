@@ -137,27 +137,31 @@ tar tzf dsh-a2a-<version>.tgz | grep -E '^package/lib/(index|client)\.js$'
 
 ## 当前状态
 
-`0.5.7` 已对 harness `0.3.0-rc.2` 验证：`pnpm typecheck`（宿主 + 客户端 + 镜像
-检查）零错误、`pnpm test`（207/207）、`pnpm test:integration`（6/6）、`pnpm build`
-产出 `lib/index.js`、`lib/client.js` 与 `lib/types`、`pnpm test:e2e` 在两个真实实例间
-跑通入站与出站往返，并验证可选 trace 扩展的卡片宣告与 header 回显。早于
-`0.3.0-rc.2` 的 harness 版本不再支持；e2e 作业只对固定的 `0.3.0-rc.2` tag 运行。
+`0.5.8` 已对 harness `0.4.0-rc.1` 验证：`pnpm typecheck`（宿主 + 客户端 + 镜像
+检查）零错误、`pnpm test`（207/207）、`pnpm build` 产出 `lib/index.js`、
+`lib/client.js` 与 `lib/types`、`pnpm test:e2e` 在两个真实实例间跑通入站与出站往返，
+并验证可选 trace 扩展的卡片宣告与 header 回显。早于 `0.3.0-rc.2` 的 harness 版本不再
+支持；e2e 作业只对固定的 `0.4.0-rc.1` tag 运行。
 
-`0.3.0-rc.2` vendor 了 cordis `4.2.0` 与 schemastery `3.20.0`，因此 cordis peer
-范围是 `>=4.2.0 <4.3`，schemastery 是 `>=3.20.0 <4`，DSH peer 范围是
-`>=0.3.0-rc.2 <0.4`。该版本改动了四处插件消费的接口面：
+`0.4.0-rc.1` vendor 了 cordis `4.3.0` 与 schemastery `3.21.0`，因此 cordis peer
+范围是 `>=4.2.0 <4.4`，schemastery 是 `>=3.20.0 <4`，DSH peer 范围是
+`>=0.3.0-rc.2 <0.5`（`0.3.0-rc.2` 线由 `0.5.7` 验证）。该版本把 vendored cordis
+从 `4.2.1` 升到 `4.3.0`、schemastery 从 `3.20.1` 升到 `3.21.0`；逐项核对消费面后，
+插件源码无需运行时改动：
 
-- `@deepseek-ai/dsh-client-ui-slots` 包根入口现在是仅宿主的 JS 文件；客户端代码从
-  `@deepseek-ai/dsh-client-ui-slots/client` 导入 `PropsRuntime`。
-- `@deepseek-ai/dsh-tool-executor-native` 改名为
-  `@deepseek-ai/dsh-tool-registry-native`；集成测试的 harness 挂载新的注册表。
-- 会话服务拆分：集成 harness 从 `@deepseek-ai/dsh-session-store` 导入
-  `SessionStore`，并挂载 `@deepseek-ai/dsh-session-data-persisted` 的
-  `PersistedSessionDataService`。
-- 面板路由要求宿主 web 会话，入站端点要求 Bearer Token。e2e 先用打印的启动 token
-  URL 换取 cookie 完成登录，再设置入站 token；由于 headless profile 停用交互式凭据
-  存储，出站 token 通过启动环境变量引用配置。`probeService` 也增加了非严格 Cordis
-  解析回退，让异步初始化的可选服务（`credentials-local`）在启动过程中即可被找到。
+- Cordis 监听器第三参数改为 `EventOptions` 对象，不再接受布尔 `prepend` 简写；
+  插件没有传布尔第三参数。
+- 移除了 `agentCarrier` 与 `parentAgentOptionsForDelegation`；插件未导入它们。
+- timer 服务键迁移到 `std:timer`；插件直接使用 `setTimeout`/`setInterval`，没有
+  timer 注入。
+- LLM 映射表声明迁移到 `@deepseek-ai/dsh-llm/types`；编译期镜像检查已改在该模块
+  声明 `a2a` 来源类型。
+- 0.4 宿主会在上下文窗口内拟合每次请求的输出上限（`LlmRuntime` `fitOutputCap`）；
+  插件的会话执行经宿主自动继承，不自行计算输出上限。
+
+此前的 `0.3.0-rc.2` 验证（`0.5.7`）覆盖的四处消费接口在 0.4 仍然兼容：
+`ui-slots/client` 导入、改名后的 `dsh-tool-registry-native` 测试注册表、集成测试中
+拆分的 session store/data 服务，以及 e2e 的 web 会话认证与必填 Bearer token。
 
 宿主自身的 `zod` 为 `4.6.6`，本插件不跟随。它让 `dependencies.zod` 留在 `~4.4.3`
 线上，并把 schema 唯一一次进入宿主的地方——`src/server/store.ts` 里交给
