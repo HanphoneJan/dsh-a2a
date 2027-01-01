@@ -20,7 +20,7 @@ this page.
 | Mirror check | `tests/types/mirrors.typecheck.ts` | Structural mirrors drifting from real `@deepseek-ai/dsh-*` types | yes (`lib/types`) |
 | Unit / composition | `tests/unit`, `tests/composition` | Protocol framing, routes, stores, registries, `apply()` wiring over stub host services | no |
 | Real-persistence integration | `tests/integration/persistence.spec.ts` | Durable session codec, agent-loop contract, inbox sources | yes (JSONL addon) |
-| Profile e2e | `scripts/e2e-a2a.mjs` | A released artifact against two real harness instances: manifest/mount, routes, discovery, JSON-RPC, tool registration, model → tool → remote agent, trace card/header activation | yes (host + plugin) |
+| Profile e2e | `scripts/e2e-a2a.mjs` | A released artifact against two real harness instances: manifest/mount, routes, discovery, JSON-RPC, PTC tool-binding registration, model → `run_code` → remote agent, trace card/header activation | yes (host + plugin) |
 
 Visibility-specific coverage lives in `tests/unit/agent-runtime.spec.ts` (reasoning
 fallback and tool trace lifecycle), `tests/unit/a2a-server.spec.ts` (history,
@@ -65,11 +65,12 @@ debugging.
 4. **Outbound:** create an outbound connection on A to B and assert it reports
    `connected` with at least one tool.
 5. **Round trip:** stop A's web instance, run A's `headless` profile against a
-   mock scripted to call `a2a__b__chat`, and assert stdout is B's reply. The
-   task is written to the runner's stdin rather than passed on the command
-   line: the profile mounts before the runner reads it, so the outbound
-   reconnect has registered its tools before the first model request (see the
-   cold-start limitation in [Harness compatibility](harness-compatibility.md)).
+   mock scripted to call `run_code` with a program that invokes
+   `tools.a2a__b__chat`, and assert stdout is B's reply. The task is written to
+   the runner's stdin rather than passed on the command line: the profile
+   mounts before the runner reads it, so the outbound reconnect has registered
+   its tools before the first model request (see the cold-start limitation in
+   [Harness compatibility](harness-compatibility.md)).
 6. Tear down both homes and every child process.
 
 ## Visual test
@@ -79,8 +80,8 @@ dashboard at a printed loopback URL. It shows the two instances, the task
 timeline, peers and sessions, with two buttons:
 
 - **Inbound** sends a `SendMessage` straight to B's endpoint.
-- **Outbound** runs A's headless model against a scripted tool call, which
-  invokes `a2a__b__chat` and reaches B over A2A.
+- **Outbound** runs A's headless model against a scripted `run_code` call,
+  whose program invokes `tools.a2a__b__chat` and reaches B over A2A.
 
 It is the same composition as the e2e, just interactive; it is for demos and
 manual inspection, not a CI gate. `Ctrl+C` tears down every child and temp home.
@@ -98,8 +99,8 @@ manual inspection, not a CI gate. `Ctrl+C` tears down every child and temp home.
 
 `.github/workflows/ci.yml` runs `check` (typecheck, unit, composition and
 real-persistence tests) and e2e on every push, pull request and manual
-dispatch. Both use the pinned harness `0.4.0-rc.1`; older harness versions are
-not supported.
+dispatch. Both use the pinned harness `0.4.1-alpha.2`; older harness versions
+are not supported.
 
 Change `PINNED_HARNESS` in the same commit that updates `peerDependencies`, and
 record the result in [Harness compatibility](harness-compatibility.md).

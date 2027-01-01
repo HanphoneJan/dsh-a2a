@@ -1,7 +1,7 @@
 ---
 name: Harness compatibility
 description: Coupling surfaces, the procedure for moving to another DeepSeek Harness release, current status and known traps
-update-time: 2026-12-15
+update-time: 2027-01-01
 ---
 
 # Harness compatibility
@@ -71,7 +71,7 @@ pnpm run build
 ```sh
 cd ../deepseek-harness
 git diff <from> <to> -- vendor/cordis vendor/schemastery | head -40
-git diff <from> <to> -- packages/client/ui-settings packages/storage packages/interaction | head -40
+git diff <from> <to> -- packages/client/ui-settings packages/storage packages/interaction packages/preset/agent-preset-registry packages/bundle | head -40
 git diff <from> <to> -- tsconfig.base.json tsconfig.base.client.json tsconfig.client.json tsconfig.host.json
 ```
 
@@ -150,50 +150,43 @@ tar tzf dsh-a2a-<version>.tgz | grep -E '^package/lib/(index|client)\.js$'
 
 ## Current status
 
-`0.5.8` is verified against harness `0.4.0-rc.1`: `pnpm typecheck` (host +
-client + mirror check) with zero errors, `pnpm test` (207/207),
-`pnpm build` producing `lib/index.js`, `lib/client.js` and `lib/types`, and
-`pnpm test:e2e` passing an inbound and outbound round trip between two real
-instances, including the optional trace extension's card declaration and
-header acknowledgement. Harness versions older than `0.3.0-rc.2` are not
-supported; the e2e job runs only against the pinned `0.4.0-rc.1` tag.
+`0.5.9` is verified against harness `0.4.1-alpha.2`: `pnpm typecheck` (host +
+client + mirror check) with zero errors, `pnpm test` (207/207), `pnpm build`
+producing `lib/index.js`, `lib/client.js` and `lib/types`, and `pnpm test:e2e`
+passing the two-instance inbound/outbound round trip, including the optional
+trace extension's card declaration and header acknowledgement. Harness versions
+older than `0.3.0-rc.2` are not supported; the e2e job runs against the pinned
+`dsh-v0.4.1-alpha.2` tag.
 
-`0.4.0-rc.1` vendors cordis `4.3.0` and schemastery `3.21.0`, so the cordis
-peer range is `>=4.2.0 <4.4`, schemastery is `>=3.20.0 <4`, and the DSH peer
-ranges are `>=0.3.0-rc.2 <0.5` (the `0.3.0-rc.2` line was verified by
-`0.5.7`). The release raised the vendored cordis line from `4.2.1` to
-`4.3.0` and schemastery from `3.20.1` to `3.21.0`; the consumed surfaces were
-audited and the plugin source needed no runtime change:
+`0.4.1-alpha.2` vendors cordis `4.3.1-alpha.3` and schemastery
+`3.21.1-alpha.3`, so the cordis peer range is `>=4.2.0 <4.4 || 4.3.1-alpha.3`,
+schemastery is `>=3.20.0 <4 || 3.21.1-alpha.3`, and the DSH peer ranges are
+`>=0.3.0-rc.2 <0.5`. The DSH preflight includes prereleases; the extra exact
+prerelease alternatives make the ignored cordis/schemastery ranges admit the
+host's vendored copies under install-time semver.
 
-- Cordis event listeners now take an `EventOptions` object instead of a
-  boolean `prepend` shorthand; the plugin never passed a boolean third
-  argument.
-- `agentCarrier` and `parentAgentOptionsForDelegation` were removed; neither
-  is imported here.
-- The timer service key moved to `std:timer`; the plugin uses
-  `setTimeout`/`setInterval` directly, so it has no timer injection.
-- LLM lookup-map augmentations moved to `@deepseek-ai/dsh-llm/types`; the
-  compile-time mirror check now declares its `a2a` source kind there.
-- The 0.4 host now fits each request's output cap inside the context window
-  (`LlmRuntime` `fitOutputCap`); this plugin's session execution inherits it
-  through the host and does not size output caps itself.
+What changed in `0.4.1-alpha.2` and how the plugin follows it:
 
-The earlier `0.3.0-rc.2` verification (`0.5.7`) covered four consumed surfaces
-that remain compatible in 0.4: the `ui-slots/client` import, the renamed
-`dsh-tool-registry-native` test registry, the split session store/data
-services in the integration harness, and web-session authentication plus
-mandatory bearer tokens in the e2e.
-
-The host keeps its own `zod` at `4.6.6`, which this plugin does not follow. It
-keeps `dependencies.zod` on the `~4.4.3` line and types the only place its
-schemas cross into the host — `a2aDomainSpec` in `src/server/store.ts`, passed
-to `domainTable()` — from the host's signature
-(`Parameters<typeof domainTable<string, V>>[0]`) instead of from its own copy.
-The host validates records with `parse`, so the runtime contract is
-version-independent; the real-persistence and e2e suites exercise that path
-against the running host.
+- The default web/headless preset is now `ptc` (Agent Mode); `standard` is a
+  legacy preset that is still selectable by id. The PTC registry exposes only
+  `run_code` as a directly callable model tool and declares every registered
+  tool as an SDK binding, so the plugin's `ctx.tools.register` outbound tools
+  remain available as `tools.a2a__<connection>__<skill>`. The e2e mock model
+  calls `run_code`, whose program invokes `tools.a2a__b__chat`.
+- Cordis replaced `ctx.plugin`/`ctx.reflect` with `ctx.use` and
+  `ctx[Context.services]`, made fibers thenable, and replaced `INACTIVE_EFFECT`
+  with `FiberError` codes. The plugin uses `ctx.inject`, `ctx.effect`, and the
+  retained deprecated `ctx.reflect.get` accessor inside `probeService`; no
+  runtime source change was needed.
+- The session event shape consumed by the trace listener and the storage-domain
+  persistence path are unchanged.
 
 ## Known traps
+
+- **Direct tool calls under the default PTC preset.** On 0.4.1-alpha.2 a model
+  call naming `a2a__...` fails with `unknown tool`; the tool is a `run_code` SDK
+  binding (`await tools.a2a__...({...})`). The legacy `standard` preset exposes
+  it directly.
 
 - **Empty `lib/` after a successful-looking `tsc -b`.** Stale tsbuildinfo; clear
   `node_modules/.cache/dsh-a2a/`.

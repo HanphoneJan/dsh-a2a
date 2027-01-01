@@ -18,7 +18,7 @@ update-time: 2026-11-18
 | 镜像检查 | `tests/types/mirrors.typecheck.ts` | 结构化镜像与真实 `@deepseek-ai/dsh-*` 类型漂移 | 是（`lib/types`） |
 | 单元 / 组合 | `tests/unit`、`tests/composition` | 协议帧、路由、存储、registry、stub 宿主服务上的 `apply()` 接线 | 否 |
 | 真实持久化集成 | `tests/integration/persistence.spec.ts` | 持久会话编解码、agent 循环契约、inbox 来源 | 是（JSONL addon） |
-| Profile e2e | `scripts/e2e-a2a.mjs` | 已发布产物对两个真实 harness 实例：manifest/挂载、路由、发现、JSON-RPC、工具注册、模型 → 工具 → 远端 agent、trace 卡片/header 激活 | 是（宿主 + 插件） |
+| Profile e2e | `scripts/e2e-a2a.mjs` | 已发布产物对两个真实 harness 实例：manifest/挂载、路由、发现、JSON-RPC、PTC 工具绑定注册、模型 → `run_code` → 远端 agent、trace 卡片/header 激活 | 是（宿主 + 插件） |
 
 可见性相关的覆盖在 `tests/unit/agent-runtime.spec.ts`（reasoning 回退与工具 trace
 生命周期）、`tests/unit/a2a-server.spec.ts`（history、空输出、扩展激活）和
@@ -58,9 +58,10 @@ pnpm test:all         # typecheck + test + build + test:e2e
    artifact 是 mock 的文本。
 4. **出站：** 在 A 上创建到 B 的出站连接，断言状态为 `connected` 且至少有一个工具。
 5. **往返：** 停掉 A 的 web 实例，用 A 的 `headless` profile 跑一个被脚本化成调用
-   `a2a__b__chat` 的 mock，断言 stdout 是 B 的回复。任务通过 runner 的 stdin 写入，
-   而不是命令行参数：profile 先挂载、runner 后读取，出站连接因此能在第一次模型请求
-   之前注册好工具（见 [Harness 兼容性](harness-compatibility.zh.md) 的冷启动限制）。
+   `run_code`（程序里调用 `tools.a2a__b__chat`）的 mock，断言 stdout 是 B 的回复。
+   任务通过 runner 的 stdin 写入，而不是命令行参数：profile 先挂载、runner 后读取，
+   出站连接因此能在第一次模型请求之前注册好工具（见
+   [Harness 兼容性](harness-compatibility.zh.md) 的冷启动限制）。
 6. 拆除两个 home 与所有子进程。
 
 ## 可视化测试
@@ -69,8 +70,8 @@ pnpm test:all         # typecheck + test + build + test:e2e
 面板。它展示两个实例、任务时间线、对端与会话，并有两个按钮：
 
 - **Inbound** 直接向 B 的端点发 `SendMessage`。
-- **Outbound** 让 A 的 headless 模型执行脚本化工具调用，调用 `a2a__b__chat`，
-  经 A2A 到达 B。
+- **Outbound** 让 A 的 headless 模型执行脚本化 `run_code` 调用，程序里调用
+  `tools.a2a__b__chat`，经 A2A 到达 B。
 
 组合与 e2e 相同，只是可交互；用于演示和人工检查，不是 CI 门禁。`Ctrl+C` 会拆除所有
 子进程与临时 home。
@@ -87,7 +88,7 @@ pnpm test:all         # typecheck + test + build + test:e2e
 
 `.github/workflows/ci.yml` 在每次 push、pull request 与手动 dispatch 时跑 `check`
 （类型检查、单元、组合、真实持久化测试）与 e2e。两者都固定使用 harness
-`0.4.0-rc.1`；更早的 harness 版本不再支持。
+`0.4.1-alpha.2`；更早的 harness 版本不再支持。
 
 修改 `peerDependencies` 时在同一个提交里同步 `PINNED_HARNESS`，并把结果记到
 [Harness 兼容性](harness-compatibility.zh.md)。

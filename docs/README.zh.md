@@ -11,7 +11,7 @@ update-time: 2026-12-15
 `@hanphone/dsh-a2a` 是 DeepSeek Harness 的 A2A v1.0.1 双端插件：入站 server
 把 DSH agent 发布出去，出站连接把远端 A2A 技能变成模型工具。
 
-手册描述插件 `0.5.8` 在 DeepSeek Harness `0.4.0-rc.1` 上的行为。
+手册描述插件 `0.5.9` 在 DeepSeek Harness `0.4.1-alpha.2` 上的行为。
 
 ## 先读这些
 
@@ -36,8 +36,8 @@ update-time: 2026-12-15
 
 ## 版本与事实来源
 
-- 插件：`@hanphone/dsh-a2a` `0.5.8`
-- 已核对：DeepSeek Harness `0.4.0-rc.1`；`0.3.0-rc.2` 及后续 0.3.x 也受支持，更早的 harness 版本不再支持
+- 插件：`@hanphone/dsh-a2a` `0.5.9`
+- 已核对：DeepSeek Harness `0.4.1-alpha.2`；`0.3.0-rc.2` 及后续 0.3.x 也受支持，更早的 harness 版本不再支持
 - 协议：A2A `1.0.1` 的 JSON-RPC 绑定；声明的协议版本为 `1.0`
 
 文档与代码冲突时，以 `src/` 与 `tests/` 为准。每页都按上面的版本核对；发现不一致时，

@@ -14,7 +14,7 @@ update-time: 2026-12-15
 
 ## 开始之前
 
-需要 DeepSeek Harness `0.4.0-rc.1`（已核对的版本；后续 0.4.x 受支持，较早的 0.3.x 最低仍支持到
+需要 DeepSeek Harness `0.4.1-alpha.2`（已核对的版本；其他 0.4.x 受支持，较早的 0.3.x 最低仍支持到
 `0.3.0-rc.2`）和运行中的 web 应用，
 默认地址为 `http://127.0.0.1:3080/`。基础 `web` profile 已挂载插件用到的全部服务；
 自定义组合见[宿主服务](operations.zh.md#宿主服务)。
@@ -125,6 +125,11 @@ a2a__<连接名>__<技能 id>
   "taskId": "可选：续接一个被中断的远端任务"
 }
 ```
+
+默认的 Agent 模式（`ptc`）preset 只把 `run_code` 暴露为模型可直接调用的工具；
+`a2a__weather__chat` 是 SDK 绑定，在程序里以
+`tools.a2a__weather__chat({ prompt: "…" })` 调用。legacy `standard` 才把它作为
+直接工具暴露。
 
 让模型使用它：
 

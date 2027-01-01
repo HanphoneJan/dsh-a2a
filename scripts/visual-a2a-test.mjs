@@ -8,7 +8,8 @@
  * two runnable scenarios:
  *
  *   - inbound: curl-style `SendMessage` straight to B's endpoint
- *   - outbound: A's model calls `a2a__b__chat`, which calls B over A2A
+ *   - outbound: A's model calls `run_code`, whose program invokes the
+ *     `a2a__b__chat` binding, which calls B over A2A
  *
  * Open the printed dashboard URL in a browser to watch it. Ctrl+C tears
  * everything down.
@@ -214,8 +215,11 @@ async function setup() {
   await startMockLlm('b', mockB, ['--sequence', 'success', '--success-text', 'OK', '--repeat-last'])
   await startMockLlm('a', mockA, [
     '--sequence', 'tool_call_success,success',
-    '--tool-name', 'a2a__b__chat',
-    '--tool-arguments', JSON.stringify({ prompt: 'Reply with exactly OK' }),
+    '--tool-name', 'run_code',
+    '--tool-arguments', JSON.stringify({
+      code: "inspect(await tools.a2a__b__chat({ prompt: 'Reply with exactly OK' }))",
+      description: 'Call the remote A2A agent',
+    }),
     '--success-text', 'OK',
     '--repeat-last',
   ])
@@ -226,7 +230,7 @@ async function setup() {
   note(`instances up: A=${baseA} B=${baseB}`)
 
   const createdInbound = await control(webB, {
-    action: 'inbound.create', name: 'visual-b', description: 'visual inbound', version: '0.1.0', preset: 'standard', enabled: true,
+    action: 'inbound.create', name: 'visual-b', description: 'visual inbound', version: '0.1.0', preset: 'ptc', enabled: true,
   })
   const inboundId = createdInbound.id ?? (await snapshot(webB)).inbounds[0]?.id
   await control(webB, { action: 'inbound.setAuth', id: inboundId, token: INBOUND_TOKEN })
@@ -403,10 +407,10 @@ async function main() {
         return
       }
       if (req.method === 'POST' && url.pathname === '/api/outbound') {
-        note('outbound: A headless model -> a2a__b__chat -> B')
+        note('outbound: A headless model -> run_code -> a2a__b__chat -> B')
         const headless = spawnService('headless-a', 'pnpm', [
           'dsh', 'headless',
-          'Call the tool a2a__b__chat with prompt "Reply with exactly OK", then output the tool result verbatim.',
+          'Call a2a__b__chat with prompt "Reply with exactly OK" via run_code, then output the tool result verbatim.',
         ], {
           env: { DSH_HOME: homeHeadless, DEEPSEEK_BASE_URL: `http://127.0.0.1:${mockA}/v1`, DEEPSEEK_API_KEY: 'mock-key', [TOKEN_ENV]: INBOUND_TOKEN },
         })

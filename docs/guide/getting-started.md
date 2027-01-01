@@ -15,7 +15,7 @@ is in the [HTTP API reference](../reference/http-api.md).
 
 ## Before you start
 
-You need DeepSeek Harness `0.4.0-rc.1` (the verified release; later 0.4.x
+You need DeepSeek Harness `0.4.1-alpha.2` (the verified release; other 0.4.x
 releases are supported, and older 0.3.x releases down to `0.3.0-rc.2` remain
 supported)
 and a running web app, normally at `http://127.0.0.1:3080/`. The base `web`
@@ -137,6 +137,11 @@ For a connection named `weather` and a remote skill `chat`, the tool is
   "taskId": "optional: continue an interrupted remote task"
 }
 ```
+
+In the default Agent Mode (`ptc`) preset the harness exposes only `run_code` as
+a direct model tool; `a2a__weather__chat` is an SDK binding invoked inside the
+program as `tools.a2a__weather__chat({ prompt: "…" })`. Legacy `standard`
+exposes it as a direct tool.
 
 Ask the model to use it:
 

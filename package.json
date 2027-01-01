@@ -1,6 +1,6 @@
 {
   "name": "@hanphone/dsh-a2a",
-  "version": "0.5.8",
+  "version": "0.5.9",
   "description": "Agent2Agent (A2A) v1.0.1 dual-end plugin for DeepSeek Harness: multiple inbound servers (per-instance agent presets; skills derived from each preset's skill directory), multiple outbound connections, GUI-managed instance lifecycle.",
   "type": "module",
   "license": "MIT",
@@ -56,12 +56,12 @@
       "platform": "web"
     }
   },
-  "//peers": "A2A runs inside a DSH harness composition: the host provides these. Local typecheck resolves them through tsconfig paths to the harness checkout, not from node_modules. The dsh-* ranges state the DSH runtime versions this plugin supports; the DSH 0.1.7+ peer-compatibility preflight evaluates only @deepseek-ai/dsh and @deepseek-ai/dsh-*, with prereleases participating. DeepSeek Harness 0.3.0-rc.2 and later 0.3.x and 0.4.x releases are supported. cordis and schemastery are declared for install-time peer resolution against the tested lines: the vendored 4.3.x/3.21.x copies (4.3.0/3.21.0 in 0.4.0-rc.1).",
+  "//peers": "A2A runs inside a DSH harness composition: the host provides these. Local typecheck resolves them through tsconfig paths to the harness checkout, not from node_modules. The dsh-* ranges state the DSH runtime versions this plugin supports; the DSH 0.1.7+ peer-compatibility preflight evaluates only @deepseek-ai/dsh and @deepseek-ai/dsh-*, with prereleases participating. DeepSeek Harness 0.3.0-rc.2 and later 0.3.x and 0.4.x releases are supported. cordis and schemastery are declared for install-time peer resolution against the tested lines: the vendored 4.3.x/3.21.x copies (4.3.1-alpha.3/3.21.1-alpha.3 in 0.4.1-alpha.2).",
   "peerDependencies": {
-    "@deepseek-ai/cordis": ">=4.2.0 <4.4",
+    "@deepseek-ai/cordis": ">=4.2.0 <4.4 || 4.3.1-alpha.3",
     "@deepseek-ai/dsh-commands": ">=0.3.0-rc.2 <0.5",
     "@deepseek-ai/dsh-storage-domain": ">=0.3.0-rc.2 <0.5",
-    "@deepseek-ai/schemastery": ">=3.20.0 <4"
+    "@deepseek-ai/schemastery": ">=3.20.0 <4 || 3.21.1-alpha.3"
   },
   "dependencies": {
     "zod": "~4.4.3"

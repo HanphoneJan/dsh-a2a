@@ -10,8 +10,9 @@
  *      assert the settled artifact is the mock model's reply;
  *   2. outbound registration: create an outbound connection on A to B and
  *      assert the remote skill became a model tool;
- *   3. outbound round trip: run A's model against a scripted tool call, let it
- *      invoke `a2a__b__chat`, and assert the final answer is B's mock reply.
+ *   3. outbound round trip: run A's model against a scripted `run_code` call,
+ *      let the program invoke the `a2a__b__chat` binding, and assert the final
+ *      answer is B's mock reply.
  *
  * The mock model is `@deepseek-ai/dsh-llm-mock-server` from the sibling
  * harness checkout, so the whole run is deterministic and offline.
@@ -304,10 +305,15 @@ async function main() {
   const portWebB = await freePort()
   const portWebA = await freePort()
   const mockB = await startMockLlm('b', portMockB, ['--sequence', 'success', '--success-text', 'OK', '--repeat-last'])
+  // Harness 0.4.1-alpha.2 defaults to the PTC preset: `run_code` is the only
+  // directly callable tool and the plugin's outbound tool is an SDK binding.
   const mockA = await startMockLlm('a', portMockA, [
     '--sequence', 'tool_call_success,success',
-    '--tool-name', 'a2a__b__chat',
-    '--tool-arguments', JSON.stringify({ prompt: 'Reply with exactly OK' }),
+    '--tool-name', 'run_code',
+    '--tool-arguments', JSON.stringify({
+      code: "inspect(await tools.a2a__b__chat({ prompt: 'Reply with exactly OK' }))",
+      description: 'Call the remote A2A agent',
+    }),
     '--success-text', 'OK',
     '--repeat-last',
   ])
@@ -325,7 +331,7 @@ async function main() {
     name: 'e2e-b',
     description: 'e2e inbound',
     version: '0.1.0',
-    preset: 'standard',
+    preset: 'ptc',
     trace: true,
     enabled: true,
   })
@@ -390,7 +396,7 @@ async function main() {
   // bounded wait, not a guarantee; the remote task check below fails loud when
   // the tool never reached the model.
   await new Promise((resolve) => setTimeout(resolve, 5000))
-  headless.child.stdin.write('Call the tool a2a__b__chat with prompt "Reply with exactly OK", then output the tool result verbatim.')
+  headless.child.stdin.write('Call a2a__b__chat with prompt "Reply with exactly OK" via run_code, then output the tool result verbatim.')
   headless.child.stdin.end()
   const exit = await new Promise((resolveExit) => {
     headless.child.once('exit', (code) => resolveExit(code))

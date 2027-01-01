@@ -1,7 +1,7 @@
 ---
 name: Harness 兼容性
 description: 耦合面、迁移到另一个 DeepSeek Harness 版本的流程、当前状态与已知陷阱
-update-time: 2026-12-15
+update-time: 2027-01-01
 ---
 
 # Harness 兼容性
@@ -66,7 +66,7 @@ pnpm run build
 ```sh
 cd ../deepseek-harness
 git diff <from> <to> -- vendor/cordis vendor/schemastery | head -40
-git diff <from> <to> -- packages/client/ui-settings packages/storage packages/interaction | head -40
+git diff <from> <to> -- packages/client/ui-settings packages/storage packages/interaction packages/preset/agent-preset-registry packages/bundle | head -40
 git diff <from> <to> -- tsconfig.base.json tsconfig.base.client.json tsconfig.client.json tsconfig.host.json
 ```
 
@@ -137,40 +137,37 @@ tar tzf dsh-a2a-<version>.tgz | grep -E '^package/lib/(index|client)\.js$'
 
 ## 当前状态
 
-`0.5.8` 已对 harness `0.4.0-rc.1` 验证：`pnpm typecheck`（宿主 + 客户端 + 镜像
+`0.5.9` 已对 harness `0.4.1-alpha.2` 验证：`pnpm typecheck`（宿主 + 客户端 + 镜像
 检查）零错误、`pnpm test`（207/207）、`pnpm build` 产出 `lib/index.js`、
 `lib/client.js` 与 `lib/types`、`pnpm test:e2e` 在两个真实实例间跑通入站与出站往返，
 并验证可选 trace 扩展的卡片宣告与 header 回显。早于 `0.3.0-rc.2` 的 harness 版本不再
-支持；e2e 作业只对固定的 `0.4.0-rc.1` tag 运行。
+支持；e2e 作业对固定的 `dsh-v0.4.1-alpha.2` tag 运行。
 
-`0.4.0-rc.1` vendor 了 cordis `4.3.0` 与 schemastery `3.21.0`，因此 cordis peer
-范围是 `>=4.2.0 <4.4`，schemastery 是 `>=3.20.0 <4`，DSH peer 范围是
-`>=0.3.0-rc.2 <0.5`（`0.3.0-rc.2` 线由 `0.5.7` 验证）。该版本把 vendored cordis
-从 `4.2.1` 升到 `4.3.0`、schemastery 从 `3.20.1` 升到 `3.21.0`；逐项核对消费面后，
-插件源码无需运行时改动：
+`0.4.1-alpha.2` vendor 了 cordis `4.3.1-alpha.3` 与 schemastery
+`3.21.1-alpha.3`，因此 cordis peer 范围是
+`>=4.2.0 <4.4 || 4.3.1-alpha.3`，schemastery 是
+`>=3.20.0 <4 || 3.21.1-alpha.3`，DSH peer 范围是 `>=0.3.0-rc.2 <0.5`。DSH
+预检包含预发布版本；额外的精确预发布备选让不被预检的 cordis/schemastery 范围在
+安装期 semver 下也接纳宿主 vendored 的副本。
 
-- Cordis 监听器第三参数改为 `EventOptions` 对象，不再接受布尔 `prepend` 简写；
-  插件没有传布尔第三参数。
-- 移除了 `agentCarrier` 与 `parentAgentOptionsForDelegation`；插件未导入它们。
-- timer 服务键迁移到 `std:timer`；插件直接使用 `setTimeout`/`setInterval`，没有
-  timer 注入。
-- LLM 映射表声明迁移到 `@deepseek-ai/dsh-llm/types`；编译期镜像检查已改在该模块
-  声明 `a2a` 来源类型。
-- 0.4 宿主会在上下文窗口内拟合每次请求的输出上限（`LlmRuntime` `fitOutputCap`）；
-  插件的会话执行经宿主自动继承，不自行计算输出上限。
+`0.4.1-alpha.2` 的变化与插件的对应：
 
-此前的 `0.3.0-rc.2` 验证（`0.5.7`）覆盖的四处消费接口在 0.4 仍然兼容：
-`ui-slots/client` 导入、改名后的 `dsh-tool-registry-native` 测试注册表、集成测试中
-拆分的 session store/data 服务，以及 e2e 的 web 会话认证与必填 Bearer token。
-
-宿主自身的 `zod` 为 `4.6.6`，本插件不跟随。它让 `dependencies.zod` 留在 `~4.4.3`
-线上，并把 schema 唯一一次进入宿主的地方——`src/server/store.ts` 里交给
-`domainTable()` 的 `a2aDomainSpec`——按宿主签名
-（`Parameters<typeof domainTable<string, V>>[0]`）声明，而不是按自己那份 zod。
-宿主用 `parse` 校验记录，运行时契约与 patch 版本无关；真实持久化与 e2e 套件会在
-运行中的宿主上走这条路径。
+- web/headless 的默认 preset 改为 `ptc`（Agent 模式）；`standard` 成为 legacy
+  preset，但仍可按 id 显式选择。PTC registry 只把 `run_code` 暴露为模型可直接
+  调用的工具，其余注册工具都声明为 SDK 绑定，因此插件通过 `ctx.tools.register`
+  注册的出站工具仍以 `tools.a2a__<连接>__<技能>` 可用。e2e 的 mock 模型调用
+  `run_code`，程序里调用 `tools.a2a__b__chat`。
+- Cordis 用 `ctx.use` 与 `ctx[Context.services]` 取代
+  `ctx.plugin`/`ctx.reflect`，fiber 变为 thenable，`INACTIVE_EFFECT` 被
+  `FiberError` 错误码取代。插件使用 `ctx.inject`、`ctx.effect`，以及
+  `probeService` 里仍保留的废弃 `ctx.reflect.get` 访问器；运行时源码无需改动。
+- trace 监听消费的会话事件形状与存储域的持久化路径没有变化。
 
 ## 已知陷阱
+
+- **默认 PTC preset 下的直接工具调用。** 在 0.4.1-alpha.2 上，模型直接调用名为
+  `a2a__...` 的工具会以 `unknown tool` 失败；它是 `run_code` 的 SDK 绑定
+  （`await tools.a2a__...({...})`）。legacy `standard` 才直接暴露该工具。
 
 - **`tsc -b` 看起来成功但 `lib/` 是空的。** 陈旧的 tsbuildinfo；清
   `node_modules/.cache/dsh-a2a/`。
