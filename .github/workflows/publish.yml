@@ -1,0 +1,119 @@
+name: Publish
+
+# Publish @hanphone/dsh-a2a to npm using OIDC trusted publishing (no npm token).
+#
+# npm side (one-time): @hanphone/dsh-a2a -> Settings -> Trusted Publisher ->
+# GitHub Actions with owner HanphoneJan, repository dsh-a2a, workflow
+# publish.yml, and "Allow npm publish" enabled. The package must already exist
+# on npm (it does) and the first publish must succeed within 2 days of creating
+# the configuration.
+#
+# Trigger with a `v<package.json version>` tag or manually via workflow_dispatch.
+# The build needs the sibling harness checkout, so this job repeats the harness
+# setup from ci.yml instead of calling a reusable workflow (npm validates the
+# calling workflow's filename for workflow_call).
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+env:
+  NODE_VERSION: '24'
+  PNPM_VERSION: '11.28.5'
+  HARNESS_REPO: deepseek-ai/deepseek-harness
+  # Keep in sync with PINNED_HARNESS in ci.yml and the compatibility record.
+  PINNED_HARNESS: dsh-v0.4.1-alpha.2
+
+jobs:
+  publish:
+    name: publish npm package
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    # To require manual approval before publishing, create a GitHub environment
+    # named "npm", uncomment this line, and set Environment name to "npm" on
+    # the npm Trusted Publisher record as well.
+    # environment: npm
+    permissions:
+      contents: read
+      id-token: write # required for npm OIDC trusted publishing
+    steps:
+      - name: Check out harness
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.HARNESS_REPO }}
+          ref: ${{ env.PINNED_HARNESS }}
+          path: deepseek-harness
+          fetch-depth: 1
+
+      - name: Check out plugin
+        uses: actions/checkout@v4
+        with:
+          path: dsh-a2a
+          fetch-depth: 1
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          # Release builds must not consume a cache that an OIDC token could leak into.
+          package-manager-cache: false
+
+      - name: Verify npm supports OIDC trusted publishing
+        run: |
+          npm --version
+          node -e '
+            const [major, minor, patch] = process.argv[1].split(".").map(Number)
+            const ok = major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1)))
+            if (!ok) {
+              console.error("npm >= 11.5.1 is required for OIDC trusted publishing")
+              process.exit(1)
+            }
+          ' "$(npm --version)"
+
+      - name: Verify package version is unpublished
+        working-directory: dsh-a2a
+        run: |
+          package_name=@hanphone/dsh-a2a
+          version="$(node -p "require('./package.json').version")"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" != "v${version}" ]]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package.json version v${version}" >&2
+            exit 1
+          fi
+          if npm view "${package_name}@${version}" version >/dev/null 2>&1; then
+            echo "${package_name}@${version} is already published on npm" >&2
+            exit 1
+          fi
+          echo "Publishing ${package_name}@${version}"
+
+      - name: Install harness workspace
+        working-directory: deepseek-harness
+        run: pnpm install --frozen-lockfile
+
+      # The plugin typecheck reads harness client declarations and the tests
+      # load the harness JSONL backend's native addon.
+      - name: Build harness artifacts
+        working-directory: deepseek-harness
+        run: pnpm run build
+
+      - name: Install plugin workspace
+        working-directory: dsh-a2a
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck, test, build, and run hermetic e2e
+        working-directory: dsh-a2a
+        env:
+          DSH_A2A_HARNESS_DIR: ${{ github.workspace }}/deepseek-harness
+        run: pnpm test:all
+
+      # Trusted publishing supplies short-lived OIDC credentials automatically;
+      # do not set NODE_AUTH_TOKEN or pass registry-url to setup-node here.
+      - name: Publish to npm
+        working-directory: dsh-a2a
+        run: npm publish --access public
